@@ -1,6 +1,10 @@
 package com.vidora.player
 
+import android.app.DownloadManager
+import android.content.Context
 import android.graphics.Color
+import android.os.Environment
+import android.widget.Toast
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -320,6 +324,17 @@ class OnlineVideoActivity : ComponentActivity() {
             buttonRow
         )
 
+        val downloadButton = Button(this).apply {
+            text = "⬇ دانلود ویدئوی آنلاین"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.bg_tab_selected)
+            setOnClickListener { downloadOnlineVideo(urlInput.text.toString().trim()) }
+        }
+        root.addView(downloadButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
+
         statusText =
             TextView(this).apply {
 
@@ -402,6 +417,32 @@ class OnlineVideoActivity : ComponentActivity() {
         setContentView(
             root
         )
+    }
+
+    private fun downloadOnlineVideo(url: String) {
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri == null || (uri.scheme != "http" && uri.scheme != "https")) {
+            Toast.makeText(this, "آدرس ویدئو معتبر نیست.", Toast.LENGTH_SHORT).show(); return
+        }
+        val lower = url.lowercase()
+        if (lower.contains(".m3u8") || lower.contains(".mpd")) {
+            Toast.makeText(this, "دانلود مستقیم فقط برای فایل ویدئویی است، نه پخش زنده HLS/DASH.", Toast.LENGTH_LONG).show(); return
+        }
+        val fileName = uri.lastPathSegment?.takeIf { it.contains('.') }
+            ?: "Vidora_${System.currentTimeMillis()}.mp4"
+        runCatching {
+            val request = DownloadManager.Request(uri)
+                .setTitle(fileName)
+                .setDescription("ویدورا پلیر")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vidora/$fileName")
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+            (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+            Toast.makeText(this, "⬇ دانلود شروع شد.", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, "شروع دانلود نشد.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun playOnlineVideo(

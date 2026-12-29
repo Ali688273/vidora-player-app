@@ -13,8 +13,8 @@ android {
         minSdk = 23
         targetSdk = 34
 
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         buildConfigField(
             "String",
@@ -38,6 +38,18 @@ android {
             "String",
             "ADIVERY_APP_ID",
             "\"6a191640-20fa-4e99-b75b-454972c897e3\""
+        )
+
+        buildConfigField(
+            "String",
+            "ADIVERY_BANNER",
+            "\"\""
+        )
+
+        buildConfigField(
+            "String",
+            "ADIVERY_APP_OPEN",
+            "\"\""
         )
 
         buildConfigField(

@@ -39,7 +39,14 @@ internal fun PlayerActivity.showMoreMenu() {
             p(
                 "پاک کردن صف پخش",
                 "Clear playback queue"
-            )
+            ),
+            p("🎚 اکولایزر و تقویت صدا", "🎚 Equalizer & volume boost"),
+            p("📸 اسکرین‌شات از ویدئو", "📸 Video screenshot"),
+            p("🔁 تکرار A-B", "🔁 A-B repeat"),
+            p("🔖 نشانه‌گذاری این لحظه", "🔖 Bookmark this moment"),
+            p("🔖 نشانه‌ها و فصل‌ها", "🔖 Bookmarks & chapters"),
+            p("💬 زیرنویس دوم (دوتایی)", "💬 Second subtitle (dual)"),
+            p("🎁 تبلیغ جایزه‌ای • حذف بنر ۳۰ دقیقه", "🎁 Rewarded ad • hide banner 30 min")
         )
 
     AlertDialog.Builder(this)
@@ -71,6 +78,15 @@ internal fun PlayerActivity.showMoreMenu() {
                 5 ->
                     showQueue()
 
+                7 -> VidoraProFeatures.showEqualizer(this)
+                8 -> VidoraProFeatures.takeScreenshot(this)
+                9 -> VidoraProFeatures.toggleAbRepeat(this)
+                10 -> VidoraProFeatures.addBookmark(this)
+                11 -> VidoraProFeatures.showBookmarks(this)
+                12 -> dualSubtitlePickerLaunch()
+                13 -> AdsManager.showRewarded(this) {
+                    showTemporaryMessage(p("🎁 بنر ۳۰ دقیقه حذف شد.", "🎁 Banner hidden for 30 minutes."))
+                }
                 6 -> {
 
                     PlaybackQueueManager.clear(

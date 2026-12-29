@@ -1,17 +1,34 @@
 package com.vidora.player
 
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import androidx.media3.common.C
 import kotlin.math.abs
 
 internal fun PlayerActivity.setupPlayerGestures() {
 
+    var videoScale = 1f
+    val scaleDetector = ScaleGestureDetector(this,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(d: ScaleGestureDetector): Boolean {
+                videoScale = (videoScale * d.scaleFactor).coerceIn(1f, 4f)
+                playerView.scaleX = videoScale
+                playerView.scaleY = videoScale
+                if (videoScale > 1.01f) showTemporaryMessage("🔍 ${"%.1f".format(videoScale)}x")
+                return true
+            }
+        })
     var longPressSpeedActive = false
     var longPressOriginalSpeed = 1.0f
     var longPressRunnable: Runnable? = null
 
     playerView.setOnTouchListener { _, event ->
+        scaleDetector.onTouchEvent(event)
+        if (event.pointerCount >= 2) {
+            longPressRunnable?.let { controlsHandler.removeCallbacks(it) }
+            return@setOnTouchListener true
+        }
 
         when (event.action) {
 

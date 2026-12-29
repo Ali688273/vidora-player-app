@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var viewModeButton: Button
     private lateinit var backFolderButton: Button
     private lateinit var locationText: TextView
+    private var homeTab = HomeTab.FOLDERS
+    private enum class HomeTab { FOLDERS, ALL, FAVORITES, HISTORY }
 
     private val allVideos =
         mutableListOf<VideoItem>()
@@ -145,12 +147,55 @@ class MainActivity : ComponentActivity() {
 
         updateViewModeButton()
         updateSortButton()
+        setupHomeTabs()
+        AdsManager.initialize(this)
+        AdsManager.loadBanner(this, findViewById(R.id.bannerContainer))
+        findViewById<Button>(R.id.rewardButton).setOnClickListener {
+            AdsManager.showRewarded(this) {
+                findViewById<View>(R.id.bannerContainer).visibility = View.GONE
+                Toast.makeText(this, t("بنر ۳۰ دقیقه حذف شد 🎁"), Toast.LENGTH_LONG).show()
+            }
+        }
 
         if (hasVideoPermission()) {
             loadVideos()
         } else {
             requestVideoPermission()
         }
+    }
+
+    private fun setupHomeTabs() {
+        val tabs = listOf(
+            R.id.tabFolders to HomeTab.FOLDERS,
+            R.id.tabAll to HomeTab.ALL,
+            R.id.tabFavorites to HomeTab.FAVORITES,
+            R.id.tabHistory to HomeTab.HISTORY
+        )
+        fun paint() {
+            tabs.forEach { (id, tab) ->
+                findViewById<Button>(id).setBackgroundResource(
+                    if (tab == homeTab) R.drawable.bg_tab_selected else R.drawable.bg_tab_unselected
+                )
+            }
+        }
+        tabs.forEach { (id, tab) ->
+            findViewById<Button>(id).setOnClickListener {
+                homeTab = tab
+                currentFolder = null
+                paint()
+                displayVideos()
+            }
+        }
+        findViewById<Button>(R.id.tabOnline).setOnClickListener { openOnlinePlayer(it) }
+        paint()
+    }
+
+    private fun displayVideoList(videos: List<VideoItem>, title: String, empty: String) {
+        locationText.text = title
+        backFolderButton.visibility = View.GONE
+        countText.text = videoCountText(videos.size)
+        if (videos.isEmpty()) { showEmptyMessage(empty); return }
+        if (gridMode) displayGrid(videos) else videos.forEach { addVideoItem(it, false) }
     }
 
     override fun onBackPressed() {
@@ -600,7 +645,26 @@ class MainActivity : ComponentActivity() {
                 .trim()
                 .lowercase()
 
-        if (currentFolder == null) {
+        if (currentFolder == null && homeTab != HomeTab.FOLDERS) {
+            val filtered = allVideos.filter {
+                query.isBlank() || it.name.lowercase().contains(query)
+            }
+            when (homeTab) {
+                HomeTab.ALL -> displayVideoList(
+                    sortVideos(filtered), t("🎞 همه ویدئوها"), t("هیچ ویدئویی پیدا نشد.")
+                )
+                HomeTab.FAVORITES -> displayVideoList(
+                    sortVideos(filtered.filter { FavoriteManager.isFavorite(this, it.uri) }),
+                    t("⭐ علاقه‌مندی‌ها"), t("هنوز ویدئوی علاقه‌مندی نداری.")
+                )
+                HomeTab.HISTORY -> displayVideoList(
+                    filtered.filter { PlaybackHistoryManager.getPosition(this, it.uri) > 0L }
+                        .sortedByDescending { PlaybackHistoryManager.getProgressPercent(this, it.uri) },
+                    t("🕘 ادامه تماشا"), t("هنوز ویدئویی برای ادامه تماشا نیست.")
+                )
+                HomeTab.FOLDERS -> displayFolders(query)
+            }
+        } else if (currentFolder == null) {
 
             displayFolders(
                 query

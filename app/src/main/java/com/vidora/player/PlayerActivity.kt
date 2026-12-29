@@ -184,6 +184,15 @@ class PlayerActivity : FragmentActivity() {
             loadVideoWithSubtitle(uri)
         }
 
+    private val dualSubtitlePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) VidoraProFeatures.loadDualSubtitle(this, uri)
+        }
+
+    internal fun dualSubtitlePickerLaunch() {
+        dualSubtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "text/vtt"))
+    }
+
     internal fun subtitlePickerInternalLaunch() {
         subtitlePicker.launch(
             arrayOf(
