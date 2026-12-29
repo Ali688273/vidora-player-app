@@ -43,13 +43,13 @@ android {
         buildConfigField(
             "String",
             "ADIVERY_BANNER",
-            "\"\""
+            "\"6b0fd6ca-9cff-482d-8b76-3b58cf3dcb9e\""
         )
 
         buildConfigField(
             "String",
             "ADIVERY_APP_OPEN",
-            "\"\""
+            "\"0df869c0-7137-4d08-95c8-f28b0bd25d12\""
         )
 
         buildConfigField(
