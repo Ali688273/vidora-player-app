@@ -45,6 +45,7 @@ class PlayerActivity : FragmentActivity() {
     internal lateinit var deleteButton: Button
     internal lateinit var lockButton: Button
     internal lateinit var fullscreenButton: Button
+    internal lateinit var rotateButton: Button
     internal lateinit var moreButton: Button
 
     internal lateinit var backButton: Button
@@ -79,6 +80,9 @@ class PlayerActivity : FragmentActivity() {
     internal var currentSpeed = 1.0f
     internal var aspectIndex = 0
     internal var repeatEnabled = false
+    internal var repeatModeState = 0
+    internal var shuffleEnabled = false
+    internal var orientationMode = 0
 
     internal var controlsVisible = true
     internal var isExitingPlayer = false
@@ -308,6 +312,7 @@ class PlayerActivity : FragmentActivity() {
 
         setupProgressBar()
         loadSavedDisplaySettings()
+        loadMxSettings()
 
         setupPlayerButtons()
         setupPlayerCenterButtons()
@@ -400,6 +405,9 @@ class PlayerActivity : FragmentActivity() {
 
         fullscreenButton =
             findViewById(R.id.fullscreenButton)
+
+        rotateButton =
+            findViewById(R.id.rotateButton)
 
         moreButton =
             findViewById(R.id.moreButton)
@@ -651,6 +659,14 @@ class PlayerActivity : FragmentActivity() {
                     androidx.media3.ui.AspectRatioFrameLayout
                         .RESIZE_MODE_ZOOM
 
+                3 ->
+                    androidx.media3.ui.AspectRatioFrameLayout
+                        .RESIZE_MODE_FIXED_WIDTH
+
+                4 ->
+                    androidx.media3.ui.AspectRatioFrameLayout
+                        .RESIZE_MODE_FIXED_HEIGHT
+
                 else ->
                     androidx.media3.ui.AspectRatioFrameLayout
                         .RESIZE_MODE_FIT
@@ -671,6 +687,7 @@ class PlayerActivity : FragmentActivity() {
 
         window.decorView.post {
             applyAspectMode()
+            updateRotateButton()
 
             if (!isLocked) {
                 showPlayerControlsTemporarily()
@@ -807,9 +824,42 @@ class PlayerActivity : FragmentActivity() {
 
         lockedOverlay.bringToFront()
 
+        lockedOverlay.setOnLongClickListener {
+
+            if (!isLocked) {
+                return@setOnLongClickListener false
+            }
+
+            isLocked = false
+
+            lockedOverlay.visibility =
+                View.GONE
+
+            lockButton.text =
+                p(
+                    "قفل",
+                    "Lock"
+                )
+
+            showPlayerControlsTemporarily()
+            true
+        }
+
         lockedOverlay.setOnClickListener {
 
             if (!isLocked) {
+                return@setOnClickListener
+            }
+
+            if (isChildLockEnabled()) {
+
+                showTemporaryMessage(
+                    p(
+                        "👶 قفل کودک فعال است؛ برای بازکردن، قفل را نگه دارید",
+                        "👶 Child lock is on; long-press the lock to unlock"
+                    )
+                )
+
                 return@setOnClickListener
             }
 
@@ -859,7 +909,10 @@ class PlayerActivity : FragmentActivity() {
 
         super.onUserLeaveHint()
 
-        enterPictureInPictureModeIfPossible()
+        // پخش پس‌زمینه صدا: بدون PiP، فقط صدا ادامه پیدا می‌کند.
+        if (!isBackgroundAudioEnabled()) {
+            enterPictureInPictureModeIfPossible()
+        }
     }
 
     override fun onPictureInPictureModeChanged(
@@ -887,6 +940,12 @@ class PlayerActivity : FragmentActivity() {
                 View.GONE
 
         } else {
+
+            // انتخاب جهت صفحه بعد از برگشت از PiP حفظ می‌شود.
+            applyOrientationMode(
+                orientationMode,
+                announce = false
+            )
 
             lockButton.visibility =
                 View.VISIBLE

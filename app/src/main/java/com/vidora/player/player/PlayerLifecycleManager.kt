@@ -209,6 +209,18 @@ internal fun PlayerActivity.handlePlayerPause() {
     val currentPlayer =
         player
 
+    // پخش پس‌زمینه صدا روشن است: با رفتن به پس‌زمینه متوقف نمی‌شود.
+    // خروج صریح با بازگشت همچنان در exitPlayer متوقف می‌کند.
+    if (
+        isBackgroundAudioEnabled() &&
+        !isExitingPlayer &&
+        currentPlayer != null &&
+        currentPlayer.isPlaying
+    ) {
+        wasPlayingBeforePause = false
+        return
+    }
+
     if (
         currentPlayer != null &&
         currentPlayer.isPlaying &&
@@ -229,6 +241,12 @@ internal fun PlayerActivity.handlePlayerPause() {
 internal fun PlayerActivity.handlePlayerResume() {
 
     loadSavedDisplaySettings()
+
+    // جهت انتخابی کاربر بعد از برگشت از پس‌زمینه/PiP حفظ می‌شود.
+    applyOrientationMode(
+        orientationMode,
+        announce = false
+    )
 
     VidoraAudioRouteManager.applyCurrentRouteVolume(
         this

@@ -48,21 +48,13 @@ class VidoraPlayerView @JvmOverloads constructor(
 
     private fun applySettings() {
 
-        val preferences =
-            context.getSharedPreferences(
-                "vidora_player_preferences",
-                Context.MODE_PRIVATE
+        // اندازه، رنگ، پس‌زمینه، ضخامت و جای زیرنویس از تنظیمات واقعی خوانده می‌شود.
+        subtitleView?.let { view ->
+            SubtitleAppearance.apply(
+                context,
+                view
             )
-
-        val size =
-            preferences.getFloat(
-                "subtitle_size",
-                0.0533f
-            )
-
-        subtitleView?.setFractionalTextSize(
-            size
-        )
+        }
     }
 
     fun refreshSubtitleSettings() {

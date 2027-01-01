@@ -22,6 +22,9 @@ object SubtitleSettings {
     private const val KEY_DELAY =
         "delay"
 
+    private const val KEY_COLOR =
+        "color"
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(
             PREFS,
@@ -160,6 +163,29 @@ object SubtitleSettings {
                     -10_000L,
                     10_000L
                 )
+            )
+            .apply()
+    }
+
+    fun getColor(
+        context: Context
+    ): Int {
+        return prefs(context)
+            .getInt(
+                KEY_COLOR,
+                0xFFFFFFFF.toInt()
+            )
+    }
+
+    fun setColor(
+        context: Context,
+        value: Int
+    ) {
+        prefs(context)
+            .edit()
+            .putInt(
+                KEY_COLOR,
+                value
             )
             .apply()
     }

@@ -46,7 +46,17 @@ internal fun PlayerActivity.showMoreMenu() {
             p("🔖 نشانه‌گذاری این لحظه", "🔖 Bookmark this moment"),
             p("🔖 نشانه‌ها و فصل‌ها", "🔖 Bookmarks & chapters"),
             p("💬 زیرنویس دوم (دوتایی)", "💬 Second subtitle (dual)"),
-            p("🎁 تبلیغ جایزه‌ای • حذف بنر ۳۰ دقیقه", "🎁 Rewarded ad • hide banner 30 min")
+            p("🎁 تبلیغ جایزه‌ای • حذف بنر ۳۰ دقیقه", "🎁 Rewarded ad • hide banner 30 min"),
+            p("🔄 جهت صفحه: افقی / عمودی / خودکار", "🔄 Orientation: landscape / portrait / auto"),
+            p("ℹ️ اطلاعات فایل و کدک", "ℹ️ File & codec information"),
+            p("🎞 گام فریم جلو/عقب", "🎞 Frame step forward/back"),
+            p("💬 ترک زیرنویس داخلی", "💬 Embedded subtitle track"),
+            p("🎨 ظاهر زیرنویس: اندازه و رنگ", "🎨 Subtitle appearance: size & color"),
+            p("🎧 پخش پس‌زمینه صدا", "🎧 Background audio playback"),
+            p("🔀 پخش تصادفی", "🔀 Shuffle"),
+            p("👶 قفل کودک", "👶 Child lock"),
+            p("⏩ گام جلو/عقب با دو لمس", "⏩ Double-tap seek step"),
+            p("🖼 تصویر در تصویر (PiP)", "🖼 Picture in picture (PiP)")
         )
 
     AlertDialog.Builder(this)
@@ -87,6 +97,16 @@ internal fun PlayerActivity.showMoreMenu() {
                 13 -> AdsManager.showRewarded(this) {
                     showTemporaryMessage(p("🎁 بنر ۳۰ دقیقه حذف شد.", "🎁 Banner hidden for 30 minutes."))
                 }
+                14 -> showOrientationDialog()
+                15 -> showFileInfoDialog()
+                16 -> showFrameStepDialog()
+                17 -> showSubtitleTrackDialog()
+                18 -> showSubtitleAppearanceDialog()
+                19 -> toggleBackgroundAudio()
+                20 -> toggleShuffle()
+                21 -> toggleChildLock()
+                22 -> showSeekStepDialog()
+                23 -> enterPictureInPictureModeIfPossible()
                 6 -> {
 
                     PlaybackQueueManager.clear(

@@ -279,8 +279,11 @@ internal fun PlayerActivity.handleDoubleTap(
         return
     }
 
+    val stepSeconds =
+        MxPrefs.seekStepSeconds(this)
+
     val amount =
-        10_000L
+        stepSeconds * 1000L
 
     val newPosition =
         if (
@@ -313,13 +316,13 @@ internal fun PlayerActivity.handleDoubleTap(
             playerView.width / 2f
         ) {
             p(
-                "⏪ ۱۰ ثانیه",
-                "⏪ 10 seconds"
+                "⏪ $stepSeconds ثانیه",
+                "⏪ $stepSeconds seconds"
             )
         } else {
             p(
-                "۱۰ ثانیه ⏩",
-                "10 seconds ⏩"
+                "$stepSeconds ثانیه ⏩",
+                "$stepSeconds seconds ⏩"
             )
         }
     )

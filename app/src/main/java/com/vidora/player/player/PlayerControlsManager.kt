@@ -9,21 +9,27 @@ internal val PlayerActivity.aspectModes: IntArray
     get() = intArrayOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
         AspectRatioFrameLayout.RESIZE_MODE_FILL,
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+        AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
+        AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
     )
 
 internal val PlayerActivity.aspectNamesFa: Array<String>
     get() = arrayOf(
         "تطبیق",
-        "کامل",
-        "بزرگ‌نمایی"
+        "کشش",
+        "برش",
+        "عرض کامل",
+        "ارتفاع کامل"
     )
 
 internal val PlayerActivity.aspectNamesEn: Array<String>
     get() = arrayOf(
         "FIT",
-        "FILL",
-        "ZOOM"
+        "STRETCH",
+        "CROP",
+        "FULL WIDTH",
+        "FULL HEIGHT"
     )
 
 internal fun PlayerActivity.setupPlayerButtons() {
@@ -143,6 +149,11 @@ internal fun PlayerActivity.setupPlayerButtons() {
                 aspectNamesEn[aspectIndex]
             }
 
+        PlaybackSettings.setDefaultAspect(
+            this,
+            aspectIndex
+        )
+
         showPlayerControlsTemporarily()
     }
 
@@ -189,6 +200,25 @@ internal fun PlayerActivity.setupPlayerButtons() {
             enterFullscreen()
             showPlayerControlsTemporarily()
         }
+    }
+
+    rotateButton.setOnClickListener {
+
+        if (!isLocked) {
+            toggleOrientation()
+            enterFullscreen()
+            showPlayerControlsTemporarily()
+        }
+    }
+
+    rotateButton.setOnLongClickListener {
+
+        if (!isLocked) {
+            applyOrientationMode(0)
+            showPlayerControlsTemporarily()
+        }
+
+        true
     }
 
     moreButton.setOnClickListener {
@@ -383,8 +413,17 @@ internal fun PlayerActivity.resetSpeed() {
 
 internal fun PlayerActivity.toggleRepeat() {
 
+    // چرخه MX: خاموش ← تکرار همین ویدئو ← تکرار همه (پوشه/صف)
+    repeatModeState =
+        (repeatModeState + 1) % 3
+
     repeatEnabled =
-        !repeatEnabled
+        repeatModeState == 1
+
+    MxPrefs.setRepeatState(
+        this,
+        repeatModeState
+    )
 
     player?.repeatMode =
         if (repeatEnabled) {
@@ -394,25 +433,36 @@ internal fun PlayerActivity.toggleRepeat() {
         }
 
     updateRepeatButton()
+
+    showTemporaryMessage(
+        when (repeatModeState) {
+            1 -> p("🔂 تکرار همین ویدئو", "🔂 Repeat one")
+            2 -> p("🔁 تکرار همه", "🔁 Repeat all")
+            else -> p("➡ تکرار خاموش", "➡ Repeat off")
+        }
+    )
 }
 
 internal fun PlayerActivity.updateRepeatButton() {
 
     repeatButton.text =
-        if (repeatEnabled) {
-            "🔁"
-        } else {
-            "↪"
+        when (repeatModeState) {
+            1 -> "🔂"
+            2 -> "🔁"
+            else -> "↪"
         }
 
     repeatButton.contentDescription =
-        if (repeatEnabled) {
-            p(
-                "تکرار فعال است",
-                "Repeat is enabled"
+        when (repeatModeState) {
+            1 -> p(
+                "تکرار همین ویدئو فعال است",
+                "Repeat one is enabled"
             )
-        } else {
-            p(
+            2 -> p(
+                "تکرار همه فعال است",
+                "Repeat all is enabled"
+            )
+            else -> p(
                 "تکرار خاموش است",
                 "Repeat is disabled"
             )
@@ -634,6 +684,7 @@ internal fun PlayerActivity.setPlayerControlsVisibility(
     deleteButton.visibility = visibility
     lockButton.visibility = visibility
     fullscreenButton.visibility = visibility
+    rotateButton.visibility = visibility
     moreButton.visibility = visibility
     controlScroll.visibility = visibility
 

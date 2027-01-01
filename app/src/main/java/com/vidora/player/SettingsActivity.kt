@@ -581,9 +581,10 @@ class SettingsActivity : ComponentActivity() {
         val aspects =
             listOf(
                 t("تطبیق") to 0,
-                t("کامل") to 1,
-                "16:9" to 2,
-                "4:3" to 3
+                t("کشش") to 1,
+                t("برش") to 2,
+                t("عرض کامل") to 3,
+                t("ارتفاع کامل") to 4
             )
 
         aspects.forEach { item ->

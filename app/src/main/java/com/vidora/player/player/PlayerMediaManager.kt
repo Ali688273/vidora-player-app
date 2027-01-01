@@ -29,7 +29,11 @@ internal fun PlayerActivity.handlePlaybackEnded() {
         return
     }
 
-    if (!PlaybackSettings.autoPlayNext(this)) {
+    if (
+        !PlaybackSettings.autoPlayNext(this) &&
+        repeatModeState != 2 &&
+        !shuffleEnabled
+    ) {
 
         updatePauseButton()
         updateCenterPlayButton()
@@ -62,10 +66,16 @@ internal fun PlayerActivity.handlePlaybackEnded() {
             )
 
             val nextUri =
-                PlaybackQueueManager.getNext(
-                    this,
-                    false
-                )
+                if (shuffleEnabled && queue.size > 1) {
+                    queue.filter {
+                        it.toString() != currentUri.toString()
+                    }.randomOrNull()
+                } else {
+                    PlaybackQueueManager.getNext(
+                        this,
+                        repeatModeState == 2
+                    )
+                }
 
             if (nextUri != null) {
 
@@ -123,10 +133,50 @@ internal fun PlayerActivity.handlePlaybackEnded() {
             }
         } ?: -1
 
+    if (shuffleEnabled && videos.size > 1) {
+
+        val candidates =
+            videos.filter {
+                it.toString() != currentUri?.toString()
+            }
+
+        if (candidates.isNotEmpty()) {
+            openVideo(candidates.random())
+            showTemporaryMessage(
+                p(
+                    "🔀 ویدئوی تصادفی بعدی",
+                    "🔀 Random next video"
+                )
+            )
+            return
+        }
+    }
+
     /*
      * آخرین ویدئوی پوشه:
-     * پخش خودکار متوقف می‌شود و به پوشه دیگری نمی‌رود.
+     * پخش خودکار متوقف می‌شود و به پوشه دیگری نمی‌رود،
+     * مگر تکرار همه روشن باشد که از اول پوشه شروع می‌شود.
      */
+    if (
+        currentIndex >= videos.lastIndex &&
+        repeatModeState == 2 &&
+        videos.isNotEmpty()
+    ) {
+
+        openVideo(
+            videos.first()
+        )
+
+        showTemporaryMessage(
+            p(
+                "🔁 تکرار همه: از اول پوشه",
+                "🔁 Repeat all: back to folder start"
+            )
+        )
+
+        return
+    }
+
     if (
         currentIndex < 0 ||
         currentIndex >= videos.lastIndex
@@ -919,6 +969,10 @@ internal fun PlayerActivity.playPreviousVideo() {
 internal fun PlayerActivity.playNextVideo() {
 
     if (isExternalVideo()) {
+        return
+    }
+
+    if (shuffleEnabled && playRandomNext()) {
         return
     }
 
