@@ -340,9 +340,24 @@ internal fun PlayerActivity.createPlayerWithSubtitle(
             subtitleUri
         )
 
+    // Media3's SubtitleConfiguration has no time-offset API, so a
+    // non-zero sync offset is applied by shifting the timestamps of
+    // a cached copy of the subtitle file (SRT/VTT).
+    val offsetMs =
+        SubtitleSyncManager.getOffset(this, videoUri)
+            .coerceIn(-60_000L, 60_000L) +
+            SubtitleSettings.getDelay(this)
+                .coerceIn(-60_000L, 60_000L)
+    val effectiveSubtitleUri =
+        if (offsetMs != 0L) {
+            shiftedSubtitleUri(subtitleUri, offsetMs) ?: subtitleUri
+        } else {
+            subtitleUri
+        }
+
     val subtitle =
         MediaItem.SubtitleConfiguration.Builder(
-            subtitleUri
+            effectiveSubtitleUri
         )
             .setMimeType(
                 subtitleMimeType
@@ -352,12 +367,6 @@ internal fun PlayerActivity.createPlayerWithSubtitle(
             )
             .setSelectionFlags(
                 C.SELECTION_FLAG_DEFAULT
-            )
-            .setTimeOffsetUs(
-                (SubtitleSyncManager.getOffset(this, videoUri)
-                    .coerceIn(-60_000L, 60_000L) +
-                    SubtitleSettings.getDelay(this)
-                        .coerceIn(-60_000L, 60_000L)) * 1000L
             )
             .build()
 
@@ -375,6 +384,51 @@ internal fun PlayerActivity.createPlayerWithSubtitle(
         autoPlay = autoPlay
     )
 }
+
+/**
+ * Returns a cached copy of an SRT/VTT subtitle with every timestamp
+ * shifted by [offsetMs] (positive = subtitle appears later), or null
+ * when the file cannot be read or is not a text subtitle we can shift.
+ */
+private fun PlayerActivity.shiftedSubtitleUri(
+    subtitleUri: Uri,
+    offsetMs: Long
+): Uri? = runCatching {
+    val bytes = contentResolver.openInputStream(subtitleUri)?.use { it.readBytes() }
+        ?: return@runCatching null
+    // Persian .srt files are very often Windows-1256, not UTF-8.
+    val text = try {
+        String(bytes, Charsets.UTF_8).also {
+            if (it.contains('\uFFFD')) throw IllegalArgumentException("not utf-8")
+        }
+    } catch (_: Exception) {
+        String(bytes, java.nio.charset.Charset.forName("windows-1256"))
+    }
+    val isVtt = text.trimStart().startsWith("WEBVTT")
+    // SRT: 00:01:02,500   VTT: 00:01:02.500 or 01:02.500
+    val timing = Regex("""(\d{1,2}):(\d{2})(?::(\d{2}))?([,.])(\d{3})""")
+    var shiftedAny = false
+    val shifted = timing.replace(text) { match ->
+        shiftedAny = true
+        val (first, second, third, separator, millis) = match.destructured
+        val totalMs = if (third.isEmpty()) {
+            (first.toLong() * 60 + second.toLong()) * 1000 + millis.toLong()
+        } else {
+            ((first.toLong() * 60 + second.toLong()) * 60 + third.toLong()) * 1000 +
+                millis.toLong()
+        }
+        val value = (totalMs + offsetMs).coerceAtLeast(0L)
+        val hours = value / 3_600_000
+        val minutes = (value % 3_600_000) / 60_000
+        val seconds = (value % 60_000) / 1000
+        val ms = value % 1000
+        "%02d:%02d:%02d%s%03d".format(hours, minutes, seconds, separator, ms)
+    }
+    if (!shiftedAny) return@runCatching null
+    val file = java.io.File(cacheDir, if (isVtt) "subtitle-shifted.vtt" else "subtitle-shifted.srt")
+    file.writeText(shifted, Charsets.UTF_8)
+    Uri.fromFile(file)
+}.getOrNull()
 
 internal fun PlayerActivity.getSubtitleMimeType(
     subtitleUri: Uri
