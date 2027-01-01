@@ -277,8 +277,8 @@ class PlayerActivity : FragmentActivity() {
         newBase: Context
     ) {
         super.attachBaseContext(
-            VidoraLocaleManager.apply(
-                newBase
+            VidoraThemeManager.wrap(
+                VidoraLocaleManager.apply(newBase)
             )
         )
     }
@@ -1095,6 +1095,7 @@ class PlayerActivity : FragmentActivity() {
 
     override fun onDestroy() {
 
+        VidoraProFeatures.onPlayerClosed()
         handlePlayerDestroy()
 
         super.onDestroy()
