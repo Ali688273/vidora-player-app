@@ -35,7 +35,7 @@ object VidoraSettings {
         return preferences(context)
             .getBoolean(
                 KEY_DARK_MODE,
-                false
+                true
             )
     }
 
@@ -82,12 +82,10 @@ object VidoraSettings {
         context: Context
     ): String {
 
-        return preferences(context)
-            .getString(
-                KEY_LANGUAGE,
-                "fa"
-            )
-            ?: "fa"
+        // Same preferences key as VidoraLanguageManager; delegate so
+        // the default ("auto", not a hardcoded "fa") and validation
+        // can never disagree between the two.
+        return VidoraLanguageManager.getLanguage(context)
     }
 
     fun setLanguage(
@@ -95,13 +93,7 @@ object VidoraSettings {
         language: String
     ) {
 
-        preferences(context)
-            .edit()
-            .putString(
-                KEY_LANGUAGE,
-                language
-            )
-            .apply()
+        VidoraLanguageManager.setLanguage(context, language)
     }
 
     fun showHidden(

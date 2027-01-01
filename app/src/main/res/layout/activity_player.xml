@@ -1,375 +1,142 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<FrameLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#000000">
-
-    <com.vidora.player.VidoraPlayerView
-        android:id="@+id/playerView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:keepScreenOn="true"
-        app:use_controller="false" />
-
-    <LinearLayout
-        android:id="@+id/topBar"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:layout_gravity="top"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:background="#99000000">
-
-        <Button
-            android:id="@+id/backButton"
-            android:layout_width="52dp"
-            android:layout_height="48dp"
-            android:minWidth="0dp"
-            android:text="‹"
-            android:textSize="24sp"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="@android:color/transparent"
-            android:contentDescription="بازگشت" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <Button
-            android:id="@+id/rotateButton"
-            android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:minWidth="96dp"
-            android:layout_marginEnd="8dp"
-            android:text="🔄 افقی"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="@drawable/bg_tab_selected"
-            android:contentDescription="چرخش افقی یا عمودی صفحه" />
-
-        <Button
-            android:id="@+id/fullscreenButton"
-            android:layout_width="52dp"
-            android:layout_height="48dp"
-            android:minWidth="0dp"
-            android:text="⛶"
-            android:textSize="22sp"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="@android:color/transparent"
-            android:contentDescription="تمام صفحه" />
-
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <com.vidora.player.VidoraPlayerView android:id="@+id/playerView"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:keepScreenOn="true" app:use_controller="false"/>
+    <LinearLayout android:id="@+id/topBar" android:layout_width="match_parent" android:layout_height="56dp"
+        android:layout_gravity="top" android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:background="#66000000">
+        <Button android:id="@+id/backButton" android:layout_width="44dp" android:layout_height="44dp"
+            android:minWidth="0dp" android:text="‹" android:textSize="26sp" android:textColor="#FFFFFF"
+            android:textAllCaps="false" android:background="@drawable/bg_player_icon" android:contentDescription="بازگشت"/>
+        <TextView android:id="@+id/playerTitleText" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+            android:maxLines="1" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="15sp"
+            android:textStyle="bold"/>
+        <Button android:id="@+id/rotateButton" android:layout_width="44dp" android:layout_height="44dp"
+            android:minWidth="0dp" android:layout_marginEnd="8dp" android:text="⟳" android:textSize="22sp"
+            android:textColor="#FFFFFF" android:textAllCaps="false" android:background="@drawable/bg_player_icon"
+            android:contentDescription="افقی یا عمودی کردن صفحه"/>
+        <Button android:id="@+id/fullscreenButton" android:layout_width="44dp" android:layout_height="44dp"
+            android:minWidth="0dp" android:text="⛶" android:textSize="20sp" android:textColor="#FFFFFF"
+            android:textAllCaps="false" android:background="@drawable/bg_player_icon" android:contentDescription="تمام صفحه"/>
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/progressPanel"
-        android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:layout_gravity="top"
-        android:layout_marginTop="56dp"
-        android:background="#99000000"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp">
-
-        <TextView
-            android:id="@+id/currentTimeText"
-            android:layout_width="62dp"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="00:00"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
-        <SeekBar
-            android:id="@+id/progressSeekBar"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:max="1000"
-            android:progress="0" />
-
-        <TextView
-            android:id="@+id/remainingTimeText"
-            android:layout_width="62dp"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="-00:00"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/totalTimeText"
-            android:layout_width="66dp"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="/ 00:00"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
+    <LinearLayout android:id="@+id/centerControls" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:gravity="center" android:orientation="horizontal">
+        <Button android:id="@+id/centerPreviousButton" android:layout_width="52dp" android:layout_height="52dp"
+            android:layout_margin="6dp" android:minWidth="0dp" android:text="⏮" android:textSize="22sp"
+            android:textColor="#FFFFFF" android:textAllCaps="false" android:background="@drawable/bg_player_icon"
+            android:contentDescription="ویدئوی قبلی"/>
+        <Button android:id="@+id/centerPlayButton" android:layout_width="68dp" android:layout_height="68dp"
+            android:layout_margin="6dp" android:minWidth="0dp" android:text="▶" android:textSize="30sp"
+            android:textColor="#FFFFFF" android:textAllCaps="false" android:background="@drawable/bg_player_icon"
+            android:contentDescription="پخش یا توقف"/>
+        <Button android:id="@+id/centerNextButton" android:layout_width="52dp" android:layout_height="52dp"
+            android:layout_margin="6dp" android:minWidth="0dp" android:text="⏭" android:textSize="22sp"
+            android:textColor="#FFFFFF" android:textAllCaps="false" android:background="@drawable/bg_player_icon"
+            android:contentDescription="ویدئوی بعدی"/>
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/centerControls"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/centerPreviousButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_margin="5dp"
-            android:minWidth="0dp"
-            android:text="⏮"
-            android:textSize="24sp"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="#66000000"
-            android:contentDescription="ویدئوی قبلی" />
-
-        <Button
-            android:id="@+id/centerPlayButton"
-            android:layout_width="58dp"
-            android:layout_height="58dp"
-            android:layout_margin="5dp"
-            android:minWidth="0dp"
-            android:text="▶"
-            android:textSize="30sp"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="#77000000"
-            android:contentDescription="پخش یا توقف" />
-
-        <Button
-            android:id="@+id/centerNextButton"
-            android:layout_width="58dp"
-            android:layout_height="58dp"
-            android:layout_margin="8dp"
-            android:minWidth="0dp"
-            android:text="⏭"
-            android:textSize="24sp"
-            android:textColor="#FFFFFF"
-            android:textAllCaps="false"
-            android:background="#66000000"
-            android:contentDescription="ویدئوی بعدی" />
-
-    </LinearLayout>
-
-    <HorizontalScrollView
-        android:id="@+id/controlScroll"
-        android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:layout_gravity="bottom"
-        android:background="#DD111111"
-        android:fillViewport="false"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:id="@+id/controlBar"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="5dp"
-            android:paddingEnd="5dp">
-
-            <Button
-                android:id="@+id/previousButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="52dp"
-                android:text="⏮"
-                android:textAllCaps="false"
-                android:contentDescription="ویدئوی قبلی" />
-
-            <Button
-                android:id="@+id/pauseButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="76dp"
-                android:text="⏸ توقف"
-                android:textAllCaps="false"
-                android:contentDescription="توقف یا پخش" />
-
-            <Button
-                android:id="@+id/nextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="52dp"
-                android:text="⏭"
-                android:textAllCaps="false"
-                android:contentDescription="ویدئوی بعدی" />
-
-            <Button
-                android:id="@+id/repeatButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="76dp"
-                android:text="تکرار"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/audioButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="76dp"
-                android:text="صدا"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/favoriteButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="76dp"
-                android:text="♡"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/speedMinusButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="52dp"
-                android:text="−"
-                android:textSize="20sp"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/speedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="64dp"
-                android:text="1.0×"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/speedPlusButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="52dp"
-                android:text="+"
-                android:textSize="20sp"
-                android:textAllCaps="false"
-                android:contentDescription="افزایش سرعت" />
-
-            <Button
-                android:id="@+id/aspectButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="70dp"
-                android:text="FIT"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/subtitleButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="76dp"
-                android:text="زیرنویس"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/sleepTimerButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="80dp"
-                android:text="@string/sleep_timer"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/shareButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="70dp"
-                android:text="اشتراک"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/deleteButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="70dp"
-                android:text="حذف"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/lockButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="70dp"
-                android:text="@string/lock"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/moreButton"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="70dp"
-                android:text="بیشتر"
-                android:textAllCaps="false" />
-
+    <LinearLayout android:id="@+id/bottomPanel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:orientation="vertical" android:background="@drawable/bg_player_bar"
+        android:paddingTop="18dp" android:paddingBottom="6dp">
+        <LinearLayout android:id="@+id/progressPanel" android:layout_width="match_parent" android:layout_height="40dp"
+            android:gravity="center_vertical" android:orientation="horizontal"
+            android:paddingStart="10dp" android:paddingEnd="10dp">
+            <TextView android:id="@+id/currentTimeText" android:layout_width="52dp" android:layout_height="wrap_content"
+                android:gravity="center" android:text="00:00" android:textColor="#FFFFFF" android:textSize="12sp"/>
+            <SeekBar android:id="@+id/progressSeekBar" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:max="1000" android:progress="0"/>
+            <TextView android:id="@+id/remainingTimeText" android:layout_width="56dp" android:layout_height="wrap_content"
+                android:gravity="center" android:text="-00:00" android:textColor="#FFFFFF" android:textSize="12sp"/>
+            <TextView android:id="@+id/totalTimeText" android:layout_width="58dp" android:layout_height="wrap_content"
+                android:gravity="center" android:text="/ 00:00" android:textColor="#B9C2E8" android:textSize="12sp"/>
         </LinearLayout>
-
-    </HorizontalScrollView>
-
-    <TextView
-        android:id="@+id/speedIndicator"
-        android:layout_width="wrap_content"
-        android:layout_height="32dp"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="8dp"
-        android:minWidth="54dp"
-        android:gravity="center"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:background="#CC111111"
-        android:text="2.0×"
-        android:textColor="#FFFFFF"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/gestureInfo"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:background="#CC111111"
-        android:paddingStart="20dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="12dp"
-        android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/lockedOverlay"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="64dp"
-        android:layout_marginEnd="12dp"
-        android:gravity="center"
-        android:background="#AA111111"
-        android:text="🔒"
-        android:textColor="#FFFFFF"
-        android:textSize="24sp"
-        android:visibility="gone"
-        android:clickable="true"
-        android:focusable="true" />
-
+        <HorizontalScrollView android:id="@+id/controlScroll" android:layout_width="match_parent" android:layout_height="52dp"
+            android:fillViewport="false" android:scrollbars="none">
+            <LinearLayout android:id="@+id/controlBar" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingStart="6dp" android:paddingEnd="6dp">
+            <Button android:id="@+id/previousButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="⏮" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="ویدئوی قبلی"/>
+            <Button android:id="@+id/pauseButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="⏸" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="توقف یا پخش"/>
+            <Button android:id="@+id/nextButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="⏭" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="ویدئوی بعدی"/>
+            <Button android:id="@+id/repeatButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="🔁" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="تکرار"/>
+            <Button android:id="@+id/audioButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="🎵" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="صدا"/>
+            <Button android:id="@+id/favoriteButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="☆" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="علاقه‌مندی"/>
+            <Button android:id="@+id/speedMinusButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="−" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="کاهش سرعت"/>
+            <Button android:id="@+id/speedButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="1.0×" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="سرعت"/>
+            <Button android:id="@+id/speedPlusButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="+" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="افزایش سرعت"/>
+            <Button android:id="@+id/aspectButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="FIT" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="نسبت تصویر"/>
+            <Button android:id="@+id/subtitleButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="💬" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="زیرنویس"/>
+            <Button android:id="@+id/sleepTimerButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="🌙" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="تایمر خواب"/>
+            <Button android:id="@+id/shareButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="↗" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="اشتراک"/>
+            <Button android:id="@+id/deleteButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="🗑" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="حذف"/>
+            <Button android:id="@+id/lockButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="🔒" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="قفل"/>
+            <Button android:id="@+id/moreButton" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:minWidth="46dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_player_icon" android:text="⋯" android:textSize="15sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="بیشتر"/>
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>
+    <TextView android:id="@+id/speedIndicator" android:layout_width="wrap_content" android:layout_height="32dp"
+        android:layout_gravity="top|center_horizontal" android:layout_marginTop="64dp" android:minWidth="54dp"
+        android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp"
+        android:background="#CC111111" android:text="2.0×" android:textColor="#FFFFFF"
+        android:textSize="13sp" android:textStyle="bold" android:visibility="gone"/>
+    <TextView android:id="@+id/gestureInfo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:background="#CC111111"
+        android:paddingStart="20dp" android:paddingTop="12dp" android:paddingEnd="20dp" android:paddingBottom="12dp"
+        android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" android:visibility="gone"/>
+    <TextView android:id="@+id/lockedOverlay" android:layout_width="52dp" android:layout_height="52dp"
+        android:layout_gravity="top|end" android:layout_marginTop="64dp" android:layout_marginEnd="12dp"
+        android:gravity="center" android:background="@drawable/bg_player_icon" android:text="🔒"
+        android:textColor="#FFFFFF" android:textSize="24sp" android:visibility="gone"
+        android:clickable="true" android:focusable="true"/>
 </FrameLayout>

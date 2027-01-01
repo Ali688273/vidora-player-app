@@ -54,11 +54,17 @@ object VideoQualitySettings {
         context: Context
     ): Float {
 
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_SHARPNESS,
                 0f
             )
+
+        return if (stored.isFinite()) {
+            stored.coerceIn(-1f, 1f)
+        } else {
+            0f
+        }
     }
 
     fun setSharpness(
@@ -70,10 +76,11 @@ object VideoQualitySettings {
             .edit()
             .putFloat(
                 KEY_SHARPNESS,
-                value.coerceIn(
-                    -1f,
-                    1f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(-1f, 1f)
+                } else {
+                    0f
+                }
             )
             .apply()
     }
@@ -82,11 +89,17 @@ object VideoQualitySettings {
         context: Context
     ): Float {
 
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_CONTRAST,
                 1f
             )
+
+        return if (stored.isFinite()) {
+            stored.coerceIn(0.5f, 1.5f)
+        } else {
+            1f
+        }
     }
 
     fun setContrast(
@@ -98,10 +111,11 @@ object VideoQualitySettings {
             .edit()
             .putFloat(
                 KEY_CONTRAST,
-                value.coerceIn(
-                    0.5f,
-                    1.5f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(0.5f, 1.5f)
+                } else {
+                    1f
+                }
             )
             .apply()
     }
@@ -110,11 +124,17 @@ object VideoQualitySettings {
         context: Context
     ): Float {
 
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_BRIGHTNESS,
                 0f
             )
+
+        return if (stored.isFinite()) {
+            stored.coerceIn(-1f, 1f)
+        } else {
+            0f
+        }
     }
 
     fun setBrightness(
@@ -126,10 +146,11 @@ object VideoQualitySettings {
             .edit()
             .putFloat(
                 KEY_BRIGHTNESS,
-                value.coerceIn(
-                    -1f,
-                    1f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(-1f, 1f)
+                } else {
+                    0f
+                }
             )
             .apply()
     }

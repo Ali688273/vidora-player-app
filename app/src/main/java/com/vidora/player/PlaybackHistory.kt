@@ -24,11 +24,12 @@ object PlaybackHistory {
     )
 
     private fun prefs(context: Context) =
-        context.getSharedPreferences(
+        context.applicationContext.getSharedPreferences(
             PREFS,
             Context.MODE_PRIVATE
         )
 
+    @Synchronized
     fun save(
         context: Context,
         uri: Uri,
@@ -98,6 +99,7 @@ object PlaybackHistory {
             .apply()
     }
 
+    @Synchronized
     fun load(
         context: Context
     ): List<Item> {
@@ -128,28 +130,29 @@ object PlaybackHistory {
                         )
                             ?: continue
 
+                    val itemUri =
+                        item.optString("uri")
+
+                    // Skip corrupt/blank rows instead of
+                    // surfacing them as playable history.
+                    if (itemUri.isBlank()) continue
+
                     add(
                         Item(
-                            uri =
-                                item.optString(
-                                    "uri"
-                                ),
+                            uri = itemUri,
                             position =
-                                item.optLong(
-                                    "position"
-                                ),
+                                item.optLong("position")
+                                    .coerceAtLeast(0L),
                             duration =
-                                item.optLong(
-                                    "duration"
-                                ),
+                                item.optLong("duration")
+                                    .coerceAtLeast(0L),
                             updatedAt =
-                                item.optLong(
-                                    "updatedAt"
-                                )
+                                item.optLong("updatedAt")
+                                    .coerceAtLeast(0L)
                         )
                     )
                 }
-            }
+            }.distinctBy { it.uri }
 
         } catch (
             _: Exception
@@ -171,6 +174,7 @@ object PlaybackHistory {
             }
     }
 
+    @Synchronized
     fun remove(
         context: Context,
         uri: Uri
@@ -223,6 +227,7 @@ object PlaybackHistory {
             .apply()
     }
 
+    @Synchronized
     fun clear(
         context: Context
     ) {

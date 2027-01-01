@@ -28,6 +28,10 @@ object PlaybackSpeedManager {
         current: Float
     ): Float {
 
+        if (!current.isFinite()) {
+            return 1.0f
+        }
+
         return supportedSpeeds
             .firstOrNull {
                 it > current + 0.001f
@@ -38,6 +42,10 @@ object PlaybackSpeedManager {
     fun previous(
         current: Float
     ): Float {
+
+        if (!current.isFinite()) {
+            return 1.0f
+        }
 
         return supportedSpeeds
             .lastOrNull {

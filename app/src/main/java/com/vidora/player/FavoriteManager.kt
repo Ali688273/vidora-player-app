@@ -37,17 +37,22 @@ object FavoriteManager {
         favorite: Boolean
     ) {
 
-        context
+        val editor = context
             .getSharedPreferences(
                 PREFS_NAME,
                 Context.MODE_PRIVATE
             )
             .edit()
-            .putBoolean(
-                key(uri),
-                favorite
-            )
-            .apply()
+
+        // Remove instead of storing false forever, so the
+        // preferences file does not grow with stale entries.
+        if (favorite) {
+            editor.putBoolean(key(uri), true)
+        } else {
+            editor.remove(key(uri))
+        }
+
+        editor.apply()
     }
 
     fun toggle(

@@ -71,7 +71,8 @@ object PlaybackQueueManager {
                     )
 
                 if (
-                    value.isNotBlank()
+                    value.isNotBlank() &&
+                    result.none { it.toString() == value }
                 ) {
 
                     result.add(
@@ -91,7 +92,43 @@ object PlaybackQueueManager {
     /**
      * جایگزینی کامل صف.
      */
+    @Synchronized
     fun setQueue(
+        context: Context,
+        queue: List<Uri>
+    ) {
+
+        // Replacing the queue must not leave the stored index
+        // pointing at a different video than the one playing.
+        val currentUri = getCurrent(context)?.toString()
+
+        writeQueue(context, queue)
+
+        val newQueue = getQueue(context)
+
+        val preservedIndex =
+            if (currentUri == null) {
+                -1
+            } else {
+                newQueue.indexOfFirst {
+                    it.toString() == currentUri
+                }
+            }
+
+        when {
+            newQueue.isEmpty() ->
+                setCurrentIndex(context, -1)
+
+            preservedIndex >= 0 ->
+                setCurrentIndex(context, preservedIndex)
+
+            else ->
+                normalizeCurrentIndex(context)
+        }
+    }
+
+    /** Raw write without touching the current index; callers adjust it. */
+    private fun writeQueue(
         context: Context,
         queue: List<Uri>
     ) {
@@ -125,10 +162,6 @@ object PlaybackQueueManager {
                 array.toString()
             )
             .apply()
-
-        normalizeCurrentIndex(
-            context
-        )
     }
 
     /**
@@ -138,6 +171,7 @@ object PlaybackQueueManager {
      * true  = اضافه شد
      * false = قبلاً وجود داشت
      */
+    @Synchronized
     fun add(
         context: Context,
         uri: Uri
@@ -175,6 +209,7 @@ object PlaybackQueueManager {
      * خروجی تعداد آیتم‌هایی است که واقعاً
      * به صف اضافه شده‌اند.
      */
+    @Synchronized
     fun addAll(
         context: Context,
         uris: List<Uri>
@@ -230,6 +265,7 @@ object PlaybackQueueManager {
     /**
      * حذف ویدئو از صف.
      */
+    @Synchronized
     fun remove(
         context: Context,
         uri: Uri
@@ -258,7 +294,7 @@ object PlaybackQueueManager {
 
         queue.removeAt(index)
 
-        setQueue(
+        writeQueue(
             context,
             queue
         )
@@ -312,6 +348,7 @@ object PlaybackQueueManager {
     /**
      * حذف آیتم با شماره اندیس.
      */
+    @Synchronized
     fun removeAt(
         context: Context,
         index: Int
@@ -334,7 +371,7 @@ object PlaybackQueueManager {
 
         queue.removeAt(index)
 
-        setQueue(
+        writeQueue(
             context,
             queue
         )
@@ -388,6 +425,7 @@ object PlaybackQueueManager {
     /**
      * جابه‌جایی دو آیتم در صف.
      */
+    @Synchronized
     fun move(
         context: Context,
         fromIndex: Int,
@@ -429,7 +467,7 @@ object PlaybackQueueManager {
             item
         )
 
-        setQueue(
+        writeQueue(
             context,
             queue
         )
@@ -512,6 +550,7 @@ object PlaybackQueueManager {
     /**
      * پاک کردن کامل صف.
      */
+    @Synchronized
     fun clear(
         context: Context
     ) {
@@ -600,6 +639,7 @@ object PlaybackQueueManager {
     /**
      * تعیین اندیس ویدئوی فعلی.
      */
+    @Synchronized
     fun setCurrentIndex(
         context: Context,
         index: Int
@@ -762,6 +802,7 @@ object PlaybackQueueManager {
      * Uri ویدئوی بعدی
      * یا null در انتهای صف.
      */
+    @Synchronized
     fun moveToNext(
         context: Context,
         wrapAround: Boolean = false
@@ -799,6 +840,7 @@ object PlaybackQueueManager {
     /**
      * حرکت به آیتم قبلی.
      */
+    @Synchronized
     fun moveToPrevious(
         context: Context,
         wrapAround: Boolean = false
@@ -836,6 +878,7 @@ object PlaybackQueueManager {
     /**
      * قرار دادن یک ویدئو به عنوان ویدئوی فعلی.
      */
+    @Synchronized
     fun setCurrentVideo(
         context: Context,
         uri: Uri
@@ -868,6 +911,7 @@ object PlaybackQueueManager {
     /**
      * افزودن ویدئو و تعیین آن به عنوان فعلی.
      */
+    @Synchronized
     fun addAndSetCurrent(
         context: Context,
         uri: Uri
@@ -890,6 +934,7 @@ object PlaybackQueueManager {
     /**
      * مرتب‌سازی صف بر اساس ترتیب نام.
      */
+    @Synchronized
     fun sortByName(
         context: Context
     ) {
@@ -909,9 +954,9 @@ object PlaybackQueueManager {
         val sorted =
             queue.sortedBy {
                 it.lastPathSegment
-                    ?.lowercase()
+                    ?.lowercase(java.util.Locale.ROOT)
                     ?: it.toString()
-                        .lowercase()
+                        .lowercase(java.util.Locale.ROOT)
             }
 
         setQueue(
@@ -933,6 +978,7 @@ object PlaybackQueueManager {
     /**
      * حذف آیتم‌های تکراری از صف.
      */
+    @Synchronized
     fun removeDuplicates(
         context: Context
     ) {

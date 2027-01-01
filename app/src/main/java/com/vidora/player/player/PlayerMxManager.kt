@@ -37,11 +37,20 @@ internal object MxPrefs {
         prefs(context).edit().putInt(KEY_ORIENTATION, value.coerceIn(0, 2)).apply()
     }
 
-    fun backgroundAudio(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BACKGROUND_AUDIO, false)
+    fun backgroundAudio(context: Context): Boolean {
+        // یک منبع واحد با تنظیمات برنامه؛ مقدار قدیمی پخش‌کننده یک بار منتقل می‌شود.
+        val old = prefs(context)
+        if (old.contains(KEY_BACKGROUND_AUDIO)) {
+            val value = old.getBoolean(KEY_BACKGROUND_AUDIO, false)
+            PlaybackSettings.setBackgroundPlayback(context, value)
+            old.edit().remove(KEY_BACKGROUND_AUDIO).apply()
+            return value
+        }
+        return PlaybackSettings.backgroundPlayback(context)
+    }
 
     fun setBackgroundAudio(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BACKGROUND_AUDIO, value).apply()
+        PlaybackSettings.setBackgroundPlayback(context, value)
     }
 
     fun childLock(context: Context): Boolean =
@@ -95,8 +104,8 @@ internal fun PlayerActivity.applyOrientationMode(mode: Int, announce: Boolean = 
     orientationMode = mode.coerceIn(0, 2)
     MxPrefs.setOrientationMode(this, orientationMode)
     requestedOrientation = when (orientationMode) {
-        1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        1 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        2 -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
     }
     updateRotateButton()
@@ -126,12 +135,7 @@ internal fun PlayerActivity.updateRotateButton() {
     }
     val isLandscape =
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    rotateButton.text = when {
-        orientationMode == 0 && isLandscape -> p("🔄 عمودی", "🔄 Portrait")
-        orientationMode == 0 -> p("🔄 افقی", "🔄 Landscape")
-        orientationMode == 1 -> p("🔄 عمودی", "🔄 Portrait")
-        else -> p("🔄 افقی", "🔄 Landscape")
-    }
+    rotateButton.text = "⟳"
     rotateButton.contentDescription = p(
         "چرخش صفحه؛ نگه دارید برای چرخش خودکار",
         "Rotate screen; long-press for auto-rotate"
@@ -233,9 +237,11 @@ internal fun PlayerActivity.frameStep(forward: Boolean) {
         for (group in currentPlayer.currentTracks.groups) {
             if (group.type != C.TRACK_TYPE_VIDEO) continue
             for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
                 val format = group.getTrackFormat(i)
                 if (format.frameRate > 0f) {
-                    frameMs = (1000f / format.frameRate).toLong().coerceIn(10L, 200L)
+                    frameMs = kotlin.math.round(1000f / format.frameRate)
+                        .toLong().coerceIn(10L, 200L)
                 }
             }
         }
@@ -273,7 +279,8 @@ internal fun PlayerActivity.showSeekStepDialog() {
     val options = steps.map {
         if (isPersian()) "$it ثانیه" else "$it seconds"
     }.toTypedArray()
-    val checked = steps.indexOf(MxPrefs.seekStepSeconds(this)).coerceAtLeast(0)
+    // اگر مقدار ذخیره‌شده جزو گزینه‌ها نیست، گزینه اشتباه تیک نخورد.
+    val checked = steps.indexOf(MxPrefs.seekStepSeconds(this))
     AlertDialog.Builder(this)
         .setTitle(p("گام جلو/عقب با دو لمس", "Double-tap seek step"))
         .setSingleChoiceItems(options, checked) { dialog, which ->

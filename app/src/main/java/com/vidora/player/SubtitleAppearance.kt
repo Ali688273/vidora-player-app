@@ -12,13 +12,11 @@ object SubtitleAppearance {
         subtitleView: SubtitleView
     ) {
 
-        subtitleView.setApplyEmbeddedStyles(
-            false
-        )
-
-        subtitleView.setApplyEmbeddedFontSizes(
-            false
-        )
+        val ignoreEmbedded = context.getSharedPreferences(
+            "vidora_player_preferences", Context.MODE_PRIVATE
+        ).getBoolean("subtitle_ignore_embedded", true)
+        subtitleView.setApplyEmbeddedStyles(!ignoreEmbedded)
+        subtitleView.setApplyEmbeddedFontSizes(!ignoreEmbedded)
 
         subtitleView.setFractionalTextSize(
             SubtitleSettings.getSize(

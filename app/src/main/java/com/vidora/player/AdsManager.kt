@@ -8,6 +8,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
+import java.lang.ref.WeakReference
 import com.adivery.sdk.Adivery
 import com.adivery.sdk.AdiveryAdListener
 import com.adivery.sdk.AdiveryBannerAdView
@@ -35,14 +37,27 @@ object AdsManager {
 
     private var initialized = false
     private var tapsellInitialized = false
+    private var tapsellInitStarted = false
     private var lifecycleRegistered = false
     private var showingAd = false
     private var tapsellInterstitialId: String? = null
     private var tapsellRewardedId: String? = null
-    private var activeActivity: Activity? = null
+    // Weak references: a singleton must not keep a destroyed
+    // Activity (and its whole view tree) alive forever.
+    private var activeActivityRef: WeakReference<Activity>? = null
+    private var resumedActivityRef: WeakReference<Activity>? = null
+    private var appContext: Context? = null
+    private var pendingAppOpenAt = 0L
     private var rewardCallback: (() -> Unit)? = null
     private var startedActivities = 0
     private var backgroundAt = 0L
+
+    private val activeActivity: Activity?
+        get() = activeActivityRef?.get()
+
+    private fun setActiveActivity(activity: Activity?) {
+        activeActivityRef = activity?.let { WeakReference(it) }
+    }
     private val handler = Handler(Looper.getMainLooper())
 
     private val adiveryListener = object : AdiveryListener() {
@@ -65,54 +80,112 @@ object AdsManager {
     }
 
     fun initialize(context: Context) {
-        if (initialized) return
-        initialized = true
+        if (initialized && (tapsellInitialized || tapsellInitStarted)) return
         val app = context.applicationContext as Application
-        runCatching {
+        appContext = app
+        // Register lifecycle first so app-open preload still happens
+        // even if an ad SDK fails to configure below.
+        registerLifecycle(app)
+        // Skip Adivery entirely once configured: re-running this
+        // would register the global listener a second time.
+        val adiveryOk = if (initialized) true else runCatching {
+            if (BuildConfig.ADIVERY_APP_ID.isBlank()) return@runCatching false
             Adivery.setLoggingEnabled(false)
             Adivery.configure(app, BuildConfig.ADIVERY_APP_ID)
             Adivery.addGlobalListener(adiveryListener)
-            Adivery.prepareInterstitialAd(app, BuildConfig.ADIVERY_INTERSTITIAL)
-            Adivery.prepareRewardedAd(app, BuildConfig.ADIVERY_REWARDED)
+            if (BuildConfig.ADIVERY_INTERSTITIAL.isNotBlank())
+                Adivery.prepareInterstitialAd(app, BuildConfig.ADIVERY_INTERSTITIAL)
+            if (BuildConfig.ADIVERY_REWARDED.isNotBlank())
+                Adivery.prepareRewardedAd(app, BuildConfig.ADIVERY_REWARDED)
             // prepareAppOpenAd needs an Activity, not the Application.
             if (BuildConfig.ADIVERY_APP_OPEN.isNotBlank() && context is Activity)
                 Adivery.prepareAppOpenAd(context, BuildConfig.ADIVERY_APP_OPEN)
-        }.onFailure { Log.e(TAG, "Adivery init", it) }
+            true
+        }.onFailure { Log.e(TAG, "Adivery init", it) }.getOrDefault(false)
+        // Only latch "initialized" on success, so a transient SDK
+        // failure can be retried on the next initialize() call
+        // instead of disabling ads for the whole process lifetime.
+        initialized = adiveryOk
+        if (tapsellInitialized || tapsellInitStarted) return
+        tapsellInitStarted = true
         runCatching {
+            if (BuildConfig.TAPSELL_KEY.isBlank()) return@runCatching
             TapsellPlus.initialize(app, BuildConfig.TAPSELL_KEY,
                 object : ir.tapsell.plus.TapsellPlusInitListener {
-                    override fun onInitializeSuccess(adNetworks: AdNetworks) { tapsellInitialized = true }
+                    override fun onInitializeSuccess(adNetworks: AdNetworks) {
+                        tapsellInitialized = true
+                        // Requests made before init finished were
+                        // dropped; prepare the fallback ads now.
+                        resumedActivityRef?.get()?.let { activity ->
+                            prepareInterstitial(activity)
+                            prepareRewarded(activity)
+                        }
+                    }
                     override fun onInitializeFailed(adNetworks: AdNetworks, error: AdNetworkError) {
+                        tapsellInitStarted = false
                         Log.e(TAG, "Tapsell init failed: ${error.errorMessage}")
                     }
                 })
-        }.onFailure { Log.e(TAG, "Tapsell init", it) }
-        registerLifecycle(app)
+        }.onFailure {
+            tapsellInitStarted = false
+            Log.e(TAG, "Tapsell init", it)
+        }
     }
 
     private fun registerLifecycle(app: Application) {
         if (lifecycleRegistered) return
         lifecycleRegistered = true
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {
+                // Count a player open once per new player screen.
+                // Counting in onActivityStarted also counted every
+                // return from background/PiP as a new open.
+                if (activity is PlayerActivity && savedInstanceState == null)
+                    registerPlayerOpen(activity)
+            }
             override fun onActivityStarted(activity: Activity) {
                 val wasBackground = startedActivities == 0 && backgroundAt > 0L
                 startedActivities++
-                if (activity is PlayerActivity) { prepareInterstitial(activity); registerPlayerOpen(activity) }
-                if (wasBackground && activity is MainActivity) maybeShowAppOpen(activity)
+                if (activity is PlayerActivity) prepareInterstitial(activity)
+                // Show app-open from onActivityResumed: at "started"
+                // the activity is not yet in the foreground.
+                if (wasBackground && activity is MainActivity)
+                    pendingAppOpenAt = System.currentTimeMillis()
                 // Preload app-open on first launch (initialize may only have the Application).
                 if (!wasBackground && activity is MainActivity &&
                     BuildConfig.ADIVERY_APP_OPEN.isNotBlank())
                     runCatching { Adivery.prepareAppOpenAd(activity, BuildConfig.ADIVERY_APP_OPEN) }
             }
+            override fun onActivityResumed(activity: Activity) {
+                resumedActivityRef = WeakReference(activity)
+                // Only the resume that immediately follows the
+                // background return counts; a stale pending flag
+                // would show app-open when returning from the
+                // player to Main much later.
+                if (activity is MainActivity &&
+                    pendingAppOpenAt > 0L &&
+                    System.currentTimeMillis() - pendingAppOpenAt < 5_000L
+                ) {
+                    pendingAppOpenAt = 0L
+                    maybeShowAppOpen(activity)
+                } else if (activity !is MainActivity) {
+                    pendingAppOpenAt = 0L
+                }
+            }
+            override fun onActivityPaused(activity: Activity) {
+                if (resumedActivityRef?.get() === activity)
+                    resumedActivityRef = null
+            }
             override fun onActivityStopped(activity: Activity) {
                 startedActivities = maxOf(0, startedActivities - 1)
                 if (startedActivities == 0) backgroundAt = System.currentTimeMillis()
             }
-            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
-            override fun onActivityResumed(a: Activity) {}
-            override fun onActivityPaused(a: Activity) {}
             override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
-            override fun onActivityDestroyed(a: Activity) {}
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activeActivity === activity) setActiveActivity(null)
+                if (resumedActivityRef?.get() === activity)
+                    resumedActivityRef = null
+            }
         })
     }
 
@@ -121,9 +194,9 @@ object AdsManager {
         if (System.currentTimeMillis() - backgroundAt < APP_OPEN_AWAY_MS) return
         if (!dailyCapOk(activity, "app_open", 2)) return
         if (runCatching { Adivery.isLoaded(BuildConfig.ADIVERY_APP_OPEN) }.getOrDefault(false)) {
-            showingAd = true; activeActivity = activity
-            bumpDaily(activity, "app_open")
+            showingAd = true; setActiveActivity(activity)
             runCatching { Adivery.showAppOpenAd(activity, BuildConfig.ADIVERY_APP_OPEN) }
+                .onSuccess { bumpDaily(activity, "app_open") }
                 .onFailure { showingAd = false }
         } else runCatching { Adivery.prepareAppOpenAd(activity, BuildConfig.ADIVERY_APP_OPEN) }
     }
@@ -147,7 +220,14 @@ object AdsManager {
                 override fun onError(reason: String) {
                     Log.w(TAG, "Adivery banner: $reason")
                     container.removeView(this@apply)
-                    handler.postDelayed({ loadBanner(activity, container) }, 30_000L)
+                    // Do not retry forever on a destroyed activity:
+                    // that leaked the activity and kept loading ads
+                    // for a screen that no longer exists.
+                    if (!activity.isFinishing && !activity.isDestroyed)
+                        handler.postDelayed({
+                            if (!activity.isFinishing && !activity.isDestroyed)
+                                loadBanner(activity, container)
+                        }, 30_000L)
                 }
             })
         }
@@ -160,9 +240,14 @@ object AdsManager {
             .getLong("banner_hidden_until", 0L) > System.currentTimeMillis()
 
     private fun grantReward(cb: (() -> Unit)?) {
-        activeActivity?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
+        // Persist the reward even if the activity that earned it
+        // was recreated while the ad was showing.
+        (appContext ?: activeActivity)
+            ?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
             ?.putLong("banner_hidden_until", System.currentTimeMillis() + BANNER_HIDE_MS)?.apply()
-        cb?.invoke()
+        val activity = activeActivity
+        if (activity == null || (!activity.isFinishing && !activity.isDestroyed))
+            cb?.invoke()
     }
 
     private fun registerPlayerOpen(activity: Activity) {
@@ -171,22 +256,25 @@ object AdsManager {
         if (count >= SHOW_AFTER_OPENS) {
             prefs.edit().putInt(OPEN_COUNT, 0).apply()
             handler.postDelayed({
-                if (!activity.isFinishing && !activity.isDestroyed && !showingAd)
+                // Not if the user already left/backgrounded the
+                // player within the delay.
+                if (!activity.isFinishing && !activity.isDestroyed && !showingAd &&
+                    resumedActivityRef?.get() === activity)
                     showInterstitial(activity)
             }, 900L)
         } else prefs.edit().putInt(OPEN_COUNT, count).apply()
     }
 
     private fun prepareAll(activity: Activity?) {
-        if (activity == null) return
-        runCatching { Adivery.prepareInterstitialAd(activity, BuildConfig.ADIVERY_INTERSTITIAL) }
-        runCatching { Adivery.prepareRewardedAd(activity, BuildConfig.ADIVERY_REWARDED) }
+        if (activity == null || activity.isFinishing || activity.isDestroyed) return
         prepareInterstitial(activity); prepareRewarded(activity)
     }
 
     fun prepareInterstitial(activity: Activity) {
-        runCatching { Adivery.prepareInterstitialAd(activity, BuildConfig.ADIVERY_INTERSTITIAL) }
-        if (!tapsellInitialized || !tapsellInterstitialId.isNullOrBlank()) return
+        if (BuildConfig.ADIVERY_INTERSTITIAL.isNotBlank())
+            runCatching { Adivery.prepareInterstitialAd(activity, BuildConfig.ADIVERY_INTERSTITIAL) }
+        if (!tapsellInitialized || !tapsellInterstitialId.isNullOrBlank() ||
+            BuildConfig.TAPSELL_INTERSTITIAL.isBlank()) return
         runCatching {
             TapsellPlus.requestInterstitialAd(activity, BuildConfig.TAPSELL_INTERSTITIAL,
                 object : AdRequestCallback() {
@@ -197,8 +285,10 @@ object AdsManager {
     }
 
     fun prepareRewarded(activity: Activity) {
-        runCatching { Adivery.prepareRewardedAd(activity, BuildConfig.ADIVERY_REWARDED) }
-        if (!tapsellInitialized || !tapsellRewardedId.isNullOrBlank()) return
+        if (BuildConfig.ADIVERY_REWARDED.isNotBlank())
+            runCatching { Adivery.prepareRewardedAd(activity, BuildConfig.ADIVERY_REWARDED) }
+        if (!tapsellInitialized || !tapsellRewardedId.isNullOrBlank() ||
+            BuildConfig.TAPSELL_REWARDED.isBlank()) return
         runCatching {
             TapsellPlus.requestRewardedVideoAd(activity, BuildConfig.TAPSELL_REWARDED,
                 object : AdRequestCallback() {
@@ -212,22 +302,25 @@ object AdsManager {
         if (showingAd || activity.isFinishing || activity.isDestroyed) return
         if (!dailyCapOk(activity, "interstitial", 4)) return
         // Adivery first
-        if (runCatching { Adivery.isLoaded(BuildConfig.ADIVERY_INTERSTITIAL) }.getOrDefault(false)) {
-            pausePlayer(activity); showingAd = true; activeActivity = activity; rewardCallback = null
+        if (BuildConfig.ADIVERY_INTERSTITIAL.isNotBlank() &&
+            runCatching { Adivery.isLoaded(BuildConfig.ADIVERY_INTERSTITIAL) }.getOrDefault(false)) {
+            pausePlayer(activity); showingAd = true; setActiveActivity(activity); rewardCallback = null
             bumpDaily(activity, "interstitial")
             runCatching { Adivery.showAd(BuildConfig.ADIVERY_INTERSTITIAL) }
-                .onFailure { finishAd(); showTapsellInterstitial(activity) }
+                // Cap already counted above; the fallback must not
+                // count the same impression a second time.
+                .onFailure { finishAd(); showTapsellInterstitial(activity, alreadyCounted = true) }
             return
         }
         prepareInterstitial(activity)
         showTapsellInterstitial(activity)
     }
 
-    private fun showTapsellInterstitial(activity: Activity) {
+    private fun showTapsellInterstitial(activity: Activity, alreadyCounted: Boolean = false) {
         val id = tapsellInterstitialId
         if (id.isNullOrBlank()) return
-        pausePlayer(activity); showingAd = true; activeActivity = activity
-        bumpDaily(activity, "interstitial")
+        pausePlayer(activity); showingAd = true; setActiveActivity(activity)
+        if (!alreadyCounted) bumpDaily(activity, "interstitial")
         runCatching {
             TapsellAdShowListener.showInterstitial(activity, id,
                 { },
@@ -239,32 +332,54 @@ object AdsManager {
     fun showRewarded(activity: Activity, onRewarded: () -> Unit) {
         if (showingAd || activity.isFinishing || activity.isDestroyed) return
         // Adivery first; reward only after full watch
-        if (runCatching { Adivery.isLoaded(BuildConfig.ADIVERY_REWARDED) }.getOrDefault(false)) {
-            pausePlayer(activity); showingAd = true; activeActivity = activity; rewardCallback = onRewarded
+        if (BuildConfig.ADIVERY_REWARDED.isNotBlank() &&
+            runCatching { Adivery.isLoaded(BuildConfig.ADIVERY_REWARDED) }.getOrDefault(false)) {
+            pausePlayer(activity); showingAd = true; setActiveActivity(activity); rewardCallback = onRewarded
             runCatching { Adivery.showAd(BuildConfig.ADIVERY_REWARDED) }
-                .onFailure { showingAd = false; showTapsellRewarded(activity, onRewarded) }
+                .onFailure {
+                    // finishAd() also resumes the paused player and
+                    // clears the stale reward callback; the old code
+                    // left the video paused if no fallback was ready.
+                    finishAd(); showTapsellRewarded(activity, onRewarded)
+                }
             return
         }
         prepareRewarded(activity)
-        showTapsellRewarded(activity, onRewarded)
+        if (!showTapsellRewarded(activity, onRewarded)) {
+            // Nothing loaded yet: tell the user instead of silently
+            // doing nothing on tap.
+            Toast.makeText(activity, "تبلیغ آماده نیست، کمی بعد دوباره تلاش کنید.", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    private fun showTapsellRewarded(activity: Activity, onRewarded: () -> Unit) {
+    private fun showTapsellRewarded(activity: Activity, onRewarded: () -> Unit): Boolean {
         val id = tapsellRewardedId
-        if (id.isNullOrBlank()) return
-        pausePlayer(activity); showingAd = true; activeActivity = activity
+        if (id.isNullOrBlank()) return false
+        pausePlayer(activity); showingAd = true; setActiveActivity(activity)
         var earned = false
+        var closed = false
+        var granted = false
+        fun grantOnce() {
+            if (!granted) { granted = true; grantReward(onRewarded) }
+        }
         runCatching {
             TapsellAdShowListener.showRewarded(activity, id,
                 { },
                 {
+                    closed = true
                     tapsellRewardedId = null; finishAd()
-                    if (earned) grantReward(onRewarded)
+                    if (earned) grantOnce()
                     prepareRewarded(activity)
                 },
-                { earned = true },
+                {
+                    earned = true
+                    // Some SDK versions deliver onRewarded after
+                    // onClosed; the reward must not be lost then.
+                    if (closed) grantOnce()
+                },
                 { tapsellRewardedId = null; finishAd(); prepareRewarded(activity) })
         }.onFailure { tapsellRewardedId = null; finishAd() }
+        return true
     }
 
     private fun finishAd() {
@@ -286,6 +401,11 @@ object AdsManager {
     private fun resumePlayer(activity: Activity) {
         if (activity !is PlayerActivity || activity.isExitingPlayer ||
             activity.isInPictureInPictureMode) return
+        // If the window has not regained focus yet, leave
+        // wasPlayingBeforeWindowFocusLoss set: PlayerActivity's
+        // onWindowFocusChanged resumes playback when focus returns.
+        // Playing here would start audio in the background.
+        if (!activity.hasWindowFocus()) return
         if (activity.wasPlayingBeforeWindowFocusLoss) {
             activity.player?.play()
             activity.wasPlayingBeforeWindowFocusLoss = false

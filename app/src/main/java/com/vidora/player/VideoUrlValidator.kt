@@ -1,6 +1,6 @@
 package com.vidora.player
 
-import android.util.Patterns
+import android.net.Uri
 
 object VideoUrlValidator {
 
@@ -12,26 +12,26 @@ object VideoUrlValidator {
             value.trim()
 
         if (
-            url.isEmpty()
+            url.isEmpty() ||
+            url.any { it.isWhitespace() }
         ) {
             return false
         }
 
-        if (
-            !Patterns.WEB_URL
-                .matcher(url)
-                .matches()
-        ) {
+        // Patterns.WEB_URL rejects valid direct links (IP hosts, ports,
+        // userinfo, some query strings); scheme + host is the real test.
+        val uri = try {
+            Uri.parse(url)
+        } catch (_: Exception) {
             return false
         }
 
-        return url.startsWith(
-            "http://",
-            ignoreCase = true
-        ) ||
-            url.startsWith(
-                "https://",
-                ignoreCase = true
-            )
+        val scheme = uri.scheme?.lowercase()
+
+        if (scheme != "http" && scheme != "https") {
+            return false
+        }
+
+        return !uri.host.isNullOrBlank()
     }
 }

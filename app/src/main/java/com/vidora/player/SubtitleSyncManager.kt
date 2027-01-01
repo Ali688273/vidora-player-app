@@ -28,6 +28,22 @@ object SubtitleSyncManager {
                 key(uri),
                 0L
             )
+            .coerceIn(
+                -10_000L,
+                10_000L
+            )
+    }
+
+    internal fun hasOffset(
+        context: Context,
+        uri: Uri
+    ): Boolean {
+        return context
+            .getSharedPreferences(
+                PREF,
+                Context.MODE_PRIVATE
+            )
+            .contains(key(uri))
     }
 
     fun setOffset(

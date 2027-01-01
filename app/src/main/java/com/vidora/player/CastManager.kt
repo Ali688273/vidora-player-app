@@ -5,6 +5,7 @@ import android.net.Uri
 
 object CastManager {
 
+    @Volatile
     private var currentUri: Uri? = null
 
     fun prepare(

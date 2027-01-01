@@ -28,7 +28,7 @@ object VideoSpeedManager {
                 -1f
             )
 
-        if (stored > 0f) {
+        if (stored.isFinite() && stored > 0f) {
             return stored.coerceIn(
                 0.1f,
                 5.0f
@@ -50,10 +50,11 @@ object VideoSpeedManager {
     ) {
 
         val safeSpeed =
-            speed.coerceIn(
-                0.1f,
-                5.0f
-            )
+            if (speed.isFinite()) {
+                speed.coerceIn(0.1f, 5.0f)
+            } else {
+                1.0f
+            }
 
         prefs(context)
             .edit()

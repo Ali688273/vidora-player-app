@@ -13,6 +13,7 @@ internal fun PlayerActivity.setupPlayerGestures() {
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: ScaleGestureDetector): Boolean {
                 videoScale = (videoScale * d.scaleFactor).coerceIn(1f, 4f)
+                if (videoScale < 1.05f) videoScale = 1f
                 playerView.scaleX = videoScale
                 playerView.scaleY = videoScale
                 if (videoScale > 1.01f) showTemporaryMessage("🔍 ${"%.1f".format(videoScale)}x")
@@ -24,6 +25,10 @@ internal fun PlayerActivity.setupPlayerGestures() {
     var longPressRunnable: Runnable? = null
 
     playerView.setOnTouchListener { _, event ->
+        if (!PlaybackSettings.gestureControls(this)) {
+            // قفل صفحه حتی با ژست خاموش هم باید لمس را بگیرد.
+            return@setOnTouchListener isLocked
+        }
         scaleDetector.onTouchEvent(event)
         if (event.pointerCount >= 2) {
             longPressRunnable?.let { controlsHandler.removeCallbacks(it) }
@@ -170,6 +175,9 @@ internal fun PlayerActivity.setupPlayerGestures() {
 
             MotionEvent.ACTION_UP -> {
 
+                if (gestureMode == PlayerActivity.GestureMode.BRIGHTNESS) {
+                    saveDisplaySettings()
+                }
                 longPressRunnable?.let {
                     controlsHandler.removeCallbacks(it)
                 }
@@ -235,6 +243,9 @@ internal fun PlayerActivity.setupPlayerGestures() {
 
             MotionEvent.ACTION_CANCEL -> {
 
+                if (gestureMode == PlayerActivity.GestureMode.BRIGHTNESS) {
+                    saveDisplaySettings()
+                }
                 longPressRunnable?.let {
                     controlsHandler.removeCallbacks(it)
                 }
@@ -301,7 +312,7 @@ internal fun PlayerActivity.handleDoubleTap(
             (
                 currentPlayer.currentPosition +
                     amount
-                ).coerceAtMost(duration)
+                ).coerceAtMost((duration - 500L).coerceAtLeast(0L))
         }
 
     currentPlayer.seekTo(
@@ -393,11 +404,11 @@ internal fun PlayerActivity.handleVolume(
             .coerceAtLeast(1)
 
     val volumeChange =
-        (
+        kotlin.math.round(
             -deltaY /
                 height *
                 100f
-            ).toInt()
+        ).toInt()
 
     val newVolume =
         (
@@ -411,11 +422,10 @@ internal fun PlayerActivity.handleVolume(
     val volume =
         newVolume / 100f
 
+    // صفر یعنی سکوت انتخاب کاربر؛ هیچ مسیر خودکاری نباید آن را بالا ببرد.
     VidoraAudioRouteManager.onUserVolumeChanged(
         volume
     )
-
-    saveDisplaySettings()
 
     showGestureInfo(
         p(
@@ -455,8 +465,7 @@ internal fun PlayerActivity.handleBrightness(
     window.attributes =
         attributes
 
-    saveDisplaySettings()
-
+    // ذخیره فقط هنگام رها کردن انگشت انجام می‌شود، نه هر حرکت.
     showGestureInfo(
         p(
             "روشنایی ${(newBrightness * 100).toInt()}٪",
@@ -484,9 +493,12 @@ internal fun PlayerActivity.showTemporaryMessage(
         text
     )
 
+    // پیام قبلی نباید پیام تازه‌تر را زود پنهان کند.
+    val token = System.nanoTime()
+    gestureInfo.tag = token
     gestureInfo.postDelayed(
         {
-            hideGestureInfo()
+            if (gestureInfo.tag == token) hideGestureInfo()
         },
         1200L
     )

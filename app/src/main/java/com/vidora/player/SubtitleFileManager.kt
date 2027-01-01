@@ -53,6 +53,11 @@ object SubtitleFileManager {
                 )
                 ?: return null
 
+        // Uri.parse("") is a non-null empty Uri, not "no subtitle".
+        if (value.isBlank()) {
+            return null
+        }
+
         return try {
             Uri.parse(value)
         } catch (_: Exception) {

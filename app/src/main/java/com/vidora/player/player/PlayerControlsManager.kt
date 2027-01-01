@@ -32,6 +32,19 @@ internal val PlayerActivity.aspectNamesEn: Array<String>
         "FULL HEIGHT"
     )
 
+/** پخش/توقف؛ در پایان ویدئو، play() به‌تنهایی کاری نمی‌کند. */
+internal fun PlayerActivity.togglePlayPause(currentPlayer: Player) {
+    if (currentPlayer.isPlaying) {
+        currentPlayer.pause()
+    } else {
+        if (currentPlayer.playbackState == Player.STATE_ENDED) {
+            currentPlayer.seekTo(0L)
+        }
+        // صدای صفر انتخاب کاربر است؛ اینجا هرگز صدا بالا برده نمی‌شود.
+        currentPlayer.play()
+    }
+}
+
 internal fun PlayerActivity.setupPlayerButtons() {
 
     backButton.setOnClickListener {
@@ -48,14 +61,7 @@ internal fun PlayerActivity.setupPlayerButtons() {
             val currentPlayer =
                 player ?: return@setOnClickListener
 
-            if (currentPlayer.isPlaying) {
-                currentPlayer.pause()
-            } else {
-                VidoraAudioRouteManager.ensureSystemMediaVolumeAudible(
-                    this
-                )
-                currentPlayer.play()
-            }
+            togglePlayPause(currentPlayer)
 
             updatePauseButton()
             updateCenterPlayButton()
@@ -90,7 +96,7 @@ internal fun PlayerActivity.setupPlayerButtons() {
     audioButton.setOnClickListener {
 
         if (!isLocked) {
-            openAudioFileManager()
+            showAudioTrackDialog()
             showPlayerControlsTemporarily()
         }
     }
@@ -260,14 +266,7 @@ internal fun PlayerActivity.setupPlayerCenterButtons() {
             val currentPlayer =
                 player ?: return@setOnClickListener
 
-            if (currentPlayer.isPlaying) {
-                currentPlayer.pause()
-            } else {
-                VidoraAudioRouteManager.ensureSystemMediaVolumeAudible(
-                    this
-                )
-                currentPlayer.play()
-            }
+            togglePlayPause(currentPlayer)
 
             updatePauseButton()
             updateCenterPlayButton()
@@ -373,11 +372,13 @@ internal fun PlayerActivity.changeSpeed(
             currentSpeed
         ).toFloat()
 
-    VideoSpeedManager.setSpeed(
-        this,
-        uri,
-        currentSpeed
-    )
+    if (!isExternalVideo()) {
+        VideoSpeedManager.setSpeed(
+            this,
+            uri,
+            currentSpeed
+        )
+    }
 
     player?.playbackParameters =
         androidx.media3.common.PlaybackParameters(
@@ -396,11 +397,13 @@ internal fun PlayerActivity.resetSpeed() {
 
     currentSpeed = 1.0f
 
-    VideoSpeedManager.setSpeed(
-        this,
-        uri,
-        currentSpeed
-    )
+    if (!isExternalVideo()) {
+        VideoSpeedManager.setSpeed(
+            this,
+            uri,
+            currentSpeed
+        )
+    }
 
     player?.playbackParameters =
         androidx.media3.common.PlaybackParameters(
@@ -563,11 +566,7 @@ internal fun PlayerActivity.toggleLock() {
         lockedOverlay.visibility =
             View.GONE
 
-        lockButton.text =
-            p(
-                "قفل",
-                "Lock"
-            )
+lockButton.text = "🔒"
 
         showPlayerControlsTemporarily()
 
@@ -583,11 +582,7 @@ internal fun PlayerActivity.toggleLock() {
     lockedOverlay.visibility =
         View.VISIBLE
 
-    lockButton.text =
-        p(
-            "بازکردن قفل",
-            "Unlock"
-        )
+lockButton.text = "🔓"
 
     setPlayerControlsVisibility(false)
 
@@ -667,13 +662,15 @@ internal fun PlayerActivity.setPlayerControlsVisibility(
 
     topBar.visibility = visibility
     progressPanel.visibility = visibility
+    findViewById<View>(R.id.bottomPanel).visibility = visibility
     backButton.visibility = visibility
     pauseButton.visibility = visibility
     previousButton.visibility = visibility
     nextButton.visibility = visibility
     repeatButton.visibility = visibility
     audioButton.visibility = visibility
-    favoriteButton.visibility = visibility
+    favoriteButton.visibility =
+        if (visible && isExternalVideo()) View.GONE else visibility
     speedMinusButton.visibility = visibility
     speedButton.visibility = visibility
     speedPlusButton.visibility = visibility
@@ -681,8 +678,10 @@ internal fun PlayerActivity.setPlayerControlsVisibility(
     subtitleButton.visibility = visibility
     sleepTimerButton.visibility = visibility
     shareButton.visibility = visibility
-    deleteButton.visibility = visibility
-    lockButton.visibility = visibility
+    deleteButton.visibility =
+        if (visible && isExternalVideo()) View.GONE else visibility
+    lockButton.visibility =
+        if (visible && isInPictureInPictureMode) View.GONE else visibility
     fullscreenButton.visibility = visibility
     rotateButton.visibility = visibility
     moreButton.visibility = visibility

@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import java.util.Locale
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import java.io.File
@@ -14,6 +17,18 @@ class PrivateVaultActivity :
     ComponentActivity() {
 
     private lateinit var folder: File
+
+    private var authenticated = false
+
+    override fun attachBaseContext(
+        newBase: android.content.Context
+    ) {
+        super.attachBaseContext(
+            VidoraThemeManager.wrap(
+                VidoraLocaleManager.apply(newBase)
+            )
+        )
+    }
 
     override fun onCreate(
         savedInstanceState: Bundle?
@@ -35,35 +50,55 @@ class PrivateVaultActivity :
         showPassword()
     }
 
+    private fun legacyPassword(): String? {
+        return getSharedPreferences(
+            "vidora_private",
+            MODE_PRIVATE
+        ).getString("password", null)
+    }
+
+    private fun clearLegacyPassword() {
+        getSharedPreferences(
+            "vidora_private",
+            MODE_PRIVATE
+        ).edit().remove("password").apply()
+    }
+
     private fun showPassword() {
 
-        val preferences =
-            getSharedPreferences(
-                "vidora_private",
-                MODE_PRIVATE
-            )
-
+        // The password used to be stored in plain text. It now
+        // goes through SecureStorage (AndroidKeyStore AES-GCM);
+        // an existing plain-text password is migrated on the
+        // first successful entry and then erased.
         val hasPassword =
-            preferences.contains(
-                "password"
-            )
+            SecureStorage.hasPassword(this) ||
+                !legacyPassword().isNullOrEmpty()
 
-        val input =
-            android.widget.EditText(
-                this
-            ).apply {
-
-                hint =
-                    if (hasPassword) {
-                        "رمز ورود"
-                    } else {
-                        "رمز جدید"
-                    }
-
+        fun passwordInput(hintText: String) =
+            android.widget.EditText(this).apply {
+                hint = hintText
                 inputType =
                     android.text.InputType.TYPE_CLASS_TEXT or
                         android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
+
+        val input = passwordInput(
+            if (hasPassword) "رمز ورود" else "رمز جدید"
+        )
+
+        // Confirm field when creating: a typo here used to lock
+        // the vault forever with an unknown password.
+        val confirmInput =
+            if (hasPassword) null
+            else passwordInput("تکرار رمز جدید")
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, 0, padding, 0)
+            addView(input)
+            confirmInput?.let { addView(it) }
+        }
 
         AlertDialog.Builder(this)
             .setTitle(
@@ -80,70 +115,108 @@ class PrivateVaultActivity :
                     "یک رمز برای پوشه خصوصی انتخاب کنید."
                 }
             )
-            .setView(input)
-            .setNegativeButton(
-                "لغو",
-                null
-            )
-            .setPositiveButton(
-                "ورود"
-            ) { _, _ ->
+            .setView(container)
+            // Cancelling used to dismiss the dialog and leave a
+            // blank screen with no way forward.
+            .setCancelable(false)
+            .setNegativeButton("لغو") { _, _ -> finish() }
+            .setPositiveButton("ورود", null)
+            .create()
+            .apply {
+                setOnShowListener {
+                    getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener {
 
-                val password =
-                    input.text
-                        .toString()
+                            val password =
+                                input.text.toString()
 
-                if (password.length < 4) {
+                            if (password.length < 4) {
+                                input.error =
+                                    "رمز باید حداقل ۴ کاراکتر باشد."
+                                return@setOnClickListener
+                            }
 
-                    android.widget.Toast
-                        .makeText(
-                            this,
-                            "رمز باید حداقل ۴ کاراکتر باشد.",
-                            android.widget.Toast.LENGTH_SHORT
-                        )
-                        .show()
+                            if (!hasPassword) {
 
-                    return@setPositiveButton
-                }
+                                if (confirmInput != null &&
+                                    confirmInput.text.toString() != password
+                                ) {
+                                    confirmInput.error =
+                                        "تکرار رمز یکسان نیست."
+                                    return@setOnClickListener
+                                }
 
-                if (!hasPassword) {
+                                runCatching {
+                                    SecureStorage.savePassword(
+                                        this@PrivateVaultActivity,
+                                        password
+                                    )
+                                }.onFailure {
+                                    Toast.makeText(
+                                        this@PrivateVaultActivity,
+                                        "ساخت رمز انجام نشد.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@setOnClickListener
+                                }
 
-                    preferences
-                        .edit()
-                        .putString(
-                            "password",
-                            password
-                        )
-                        .apply()
+                                clearLegacyPassword()
+                                authenticated = true
+                                dismiss()
+                                openVault()
 
-                    openVault()
+                            } else {
 
-                } else {
+                                val secureOk =
+                                    SecureStorage.hasPassword(
+                                        this@PrivateVaultActivity
+                                    ) && SecureStorage.verifyPassword(
+                                        this@PrivateVaultActivity,
+                                        password
+                                    )
 
-                    val saved =
-                        preferences
-                            .getString(
-                                "password",
-                                ""
-                            )
+                                val legacy = legacyPassword()
+                                val legacyOk =
+                                    !legacy.isNullOrEmpty() &&
+                                        legacy == password
 
-                    if (saved == password) {
+                                if (secureOk || legacyOk) {
 
-                        openVault()
+                                    if (legacyOk && !secureOk) {
+                                        // Migrate plain text to
+                                        // encrypted storage.
+                                        runCatching {
+                                            SecureStorage.savePassword(
+                                                this@PrivateVaultActivity,
+                                                password
+                                            )
+                                        }
+                                    }
+                                    clearLegacyPassword()
+                                    authenticated = true
+                                    dismiss()
+                                    openVault()
 
-                    } else {
-
-                        android.widget.Toast
-                            .makeText(
-                                this,
-                                "رمز اشتباه است.",
-                                android.widget.Toast.LENGTH_SHORT
-                            )
-                            .show()
-                    }
+                                } else {
+                                    // Keep the dialog open for
+                                    // another try instead of
+                                    // dropping to a blank screen.
+                                    input.error = "رمز اشتباه است."
+                                    input.text.clear()
+                                }
+                            }
+                        }
                 }
             }
             .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Refresh after returning from the player / picker.
+        if (authenticated) {
+            openVault()
+        }
     }
 
     private fun openVault() {
@@ -228,8 +301,9 @@ class PrivateVaultActivity :
 
         val files =
             folder.listFiles()
+                ?.filter { it.isFile }
                 ?.sortedBy {
-                    it.name.lowercase()
+                    it.name.lowercase(Locale.ROOT)
                 }
                 .orEmpty()
 
@@ -283,7 +357,13 @@ class PrivateVaultActivity :
                                 )
                             ) { _, _ ->
 
-                                file.delete()
+                                if (!file.delete()) {
+                                    Toast.makeText(
+                                        this@PrivateVaultActivity,
+                                        "حذف ویدئو انجام نشد.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
 
                                 openVault()
                             }
@@ -296,7 +376,16 @@ class PrivateVaultActivity :
             root.addView(button)
         }
 
-        setContentView(root)
+        // Scrollable: with many videos the list used to run
+        // off the bottom of the screen with no way to reach it.
+        setContentView(
+            ScrollView(this).apply {
+                setBackgroundColor(
+                    getColor(R.color.vidora_background)
+                )
+                addView(root)
+            }
+        )
     }
 
     override fun onActivityResult(
@@ -312,55 +401,117 @@ class PrivateVaultActivity :
         )
 
         if (
-            requestCode ==
-            REQUEST_PICK &&
-            resultCode ==
-            RESULT_OK
+            requestCode != REQUEST_PICK ||
+            resultCode != RESULT_OK
         ) {
+            return
+        }
 
-            val uri =
-                data?.data
-                    ?: return
+        val uri = data?.data ?: return
 
-            try {
+        Toast.makeText(
+            this,
+            "در حال انتقال ویدئو...",
+            Toast.LENGTH_SHORT
+        ).show()
 
-                contentResolver
-                    .openInputStream(uri)
-                    ?.use { input ->
+        // Copying a large video on the main thread froze the UI
+        // (ANR). Do it in the background and report the result.
+        Thread {
 
-                        val name =
-                            "video_${System.currentTimeMillis()}.mp4"
+            var destination: File? = null
 
-                        val destination =
-                            File(
-                                folder,
-                                name
-                            )
+            val success = try {
 
-                        destination
-                            .outputStream()
-                            .use { output ->
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("no stream")
 
-                                input.copyTo(
-                                    output,
-                                    1024 * 1024
-                                )
-                            }
+                input.use { stream ->
+
+                    // Keep the original name/extension instead of
+                    // renaming everything to video_<time>.mp4,
+                    // which also mislabelled mkv/webm files.
+                    val displayName = queryDisplayName(uri)
+                    val safeName = sanitizeFileName(displayName)
+                    destination = uniqueFile(safeName)
+
+                    destination!!.outputStream().use { output ->
+                        stream.copyTo(output, 1024 * 1024)
                     }
+                }
 
-                openVault()
+                true
 
             } catch (_: Exception) {
 
-                android.widget.Toast
-                    .makeText(
+                // Do not leave a half-copied file in the vault.
+                destination?.delete()
+                false
+            }
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (success) {
+                    openVault()
+                } else {
+                    Toast.makeText(
                         this,
                         "انتقال ویدئو انجام نشد.",
-                        android.widget.Toast.LENGTH_SHORT
-                    )
-                    .show()
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
+        }.start()
+    }
+
+    private fun queryDisplayName(uri: android.net.Uri): String? {
+        return try {
+            contentResolver.query(
+                uri,
+                arrayOf(
+                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    private fun sanitizeFileName(name: String?): String {
+        val cleaned = name
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.replace(Regex("[\\/:*?\"<>|]"), "_")
+            ?.trim('.', ' ')
+            .orEmpty()
+
+        return cleaned.ifBlank {
+            "video_${System.currentTimeMillis()}.mp4"
+        }
+    }
+
+    private fun uniqueFile(name: String): File {
+        var candidate = File(folder, name)
+        if (!candidate.exists()) return candidate
+
+        val base = name.substringBeforeLast('.', name)
+        val extension = name.substringAfterLast('.', "")
+        var counter = 1
+        while (candidate.exists()) {
+            val next = if (extension.isBlank()) {
+                "${base}_$counter"
+            } else {
+                "${base}_$counter.$extension"
+            }
+            candidate = File(folder, next)
+            counter++
+        }
+        return candidate
     }
 
     companion object {

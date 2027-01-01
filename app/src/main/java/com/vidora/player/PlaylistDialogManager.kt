@@ -1,5 +1,6 @@
 package com.vidora.player
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -9,10 +10,22 @@ import android.widget.LinearLayout
 
 object PlaylistDialogManager {
 
+    private fun t(context: Context, text: String): String =
+        VidoraTextTranslator.translate(context, text)
+
+    // Showing a dialog on a finishing/destroyed activity crashes
+    // with BadTokenException (e.g. double-tap + back).
+    private fun canShow(context: Context): Boolean {
+        return context !is Activity ||
+            (!context.isFinishing && !context.isDestroyed)
+    }
+
     fun showAddToPlaylistDialog(
         context: Context,
         videoUri: Uri
     ) {
+
+        if (!canShow(context)) return
 
         val playlists =
             PlaylistVideoManager.getPlaylists(context)
@@ -31,7 +44,7 @@ object PlaylistDialogManager {
             playlists.toTypedArray()
 
         AlertDialog.Builder(context)
-            .setTitle("افزودن به پلی‌لیست")
+            .setTitle(t(context, "افزودن به پلی‌لیست"))
             .setItems(names) { _, which ->
 
                 val name =
@@ -53,13 +66,13 @@ object PlaylistDialogManager {
                         }
                     )
                     .setPositiveButton(
-                        "باشه",
+                        t(context, "باشه"),
                         null
                     )
                     .show()
             }
             .setNeutralButton(
-                "مدیریت پلی‌لیست‌ها"
+                t(context, "مدیریت پلی‌لیست‌ها")
             ) { _, _ ->
 
                 showManagePlaylistsDialog(
@@ -67,7 +80,7 @@ object PlaylistDialogManager {
                 )
             }
             .setNegativeButton(
-                "پلی‌لیست جدید"
+                t(context, "پلی‌لیست جدید")
             ) { _, _ ->
 
                 showCreatePlaylistDialog(
@@ -85,7 +98,7 @@ object PlaylistDialogManager {
 
         val input =
             EditText(context).apply {
-                hint = "نام پلی‌لیست"
+                hint = t(context, "نام پلی‌لیست")
                 setSingleLine(true)
             }
 
@@ -113,14 +126,14 @@ object PlaylistDialogManager {
 
         val dialog =
             AlertDialog.Builder(context)
-                .setTitle("پلی‌لیست جدید")
+                .setTitle(t(context, "پلی‌لیست جدید"))
                 .setView(container)
                 .setNegativeButton(
-                    "لغو",
+                    t(context, "لغو"),
                     null
                 )
                 .setPositiveButton(
-                    "ساختن",
+                    t(context, "ساختن"),
                     null
                 )
                 .create()
@@ -139,7 +152,7 @@ object PlaylistDialogManager {
                 if (name.isEmpty()) {
 
                     input.error =
-                        "نام پلی‌لیست را وارد کنید."
+                        t(context, "نام پلی‌لیست را وارد کنید.")
 
                     return@setOnClickListener
                 }
@@ -153,7 +166,7 @@ object PlaylistDialogManager {
                 if (!created) {
 
                     input.error =
-                        "این نام قبلاً استفاده شده است."
+                        t(context, "این نام قبلاً استفاده شده است.")
 
                     return@setOnClickListener
                 }
@@ -171,7 +184,7 @@ object PlaylistDialogManager {
                         "پلی‌لیست «$name» ساخته شد و ویدئو به آن اضافه شد."
                     )
                     .setPositiveButton(
-                        "باشه",
+                        t(context, "باشه"),
                         null
                     )
                     .show()
@@ -185,18 +198,20 @@ object PlaylistDialogManager {
         context: Context
     ) {
 
+        if (!canShow(context)) return
+
         val playlists =
             PlaylistVideoManager.getPlaylists(context)
 
         if (playlists.isEmpty()) {
 
             AlertDialog.Builder(context)
-                .setTitle("پلی‌لیست‌ها")
+                .setTitle(t(context, "پلی‌لیست‌ها"))
                 .setMessage(
-                    "هنوز پلی‌لیستی ساخته نشده است."
+                    t(context, "هنوز پلی‌لیستی ساخته نشده است.")
                 )
                 .setPositiveButton(
-                    "باشه",
+                    t(context, "باشه"),
                     null
                 )
                 .show()
@@ -208,7 +223,7 @@ object PlaylistDialogManager {
             playlists.toTypedArray()
 
         AlertDialog.Builder(context)
-            .setTitle("پلی‌لیست‌ها")
+            .setTitle(t(context, "پلی‌لیست‌ها"))
             .setItems(names) { _, which ->
 
                 showPlaylistActionsDialog(
@@ -217,7 +232,7 @@ object PlaylistDialogManager {
                 )
             }
             .setNegativeButton(
-                "بستن",
+                t(context, "بستن"),
                 null
             )
             .show()
@@ -238,17 +253,17 @@ object PlaylistDialogManager {
             if (videos.isEmpty()) {
 
                 arrayOf(
-                    "تغییر نام",
-                    "حذف پلی‌لیست"
+                    t(context, "تغییر نام"),
+                    t(context, "حذف پلی‌لیست")
                 )
 
             } else {
 
                 arrayOf(
-                    "پخش ویدئوها",
-                    "نمایش ویدئوها",
-                    "تغییر نام",
-                    "حذف پلی‌لیست"
+                    t(context, "پخش ویدئوها"),
+                    t(context, "نمایش ویدئوها"),
+                    t(context, "تغییر نام"),
+                    t(context, "حذف پلی‌لیست")
                 )
             }
 
@@ -323,6 +338,15 @@ object PlaylistDialogManager {
             return
         }
 
+        // "Play videos" used to open only the first one and leave
+        // whatever queue was stored before, so next/previous and
+        // autoplay went to unrelated videos.
+        PlaybackQueueManager.setQueue(
+            context,
+            videos.map { Uri.parse(it) }
+        )
+        PlaybackQueueManager.setCurrentIndex(context, 0)
+
         val firstUri =
             Uri.parse(
                 videos.first()
@@ -350,10 +374,10 @@ object PlaylistDialogManager {
             AlertDialog.Builder(context)
                 .setTitle(playlistName)
                 .setMessage(
-                    "این پلی‌لیست خالی است."
+                    t(context, "این پلی‌لیست خالی است.")
                 )
                 .setPositiveButton(
-                    "باشه",
+                    t(context, "باشه"),
                     null
                 )
                 .show()
@@ -391,7 +415,7 @@ object PlaylistDialogManager {
                 )
             }
             .setNegativeButton(
-                "بستن",
+                t(context, "بستن"),
                 null
             )
             .show()
@@ -411,8 +435,8 @@ object PlaylistDialogManager {
 
         val actions =
             arrayOf(
-                "پخش",
-                "حذف از پلی‌لیست"
+                t(context, "پخش"),
+                t(context, "حذف از پلی‌لیست")
             )
 
         AlertDialog.Builder(context)
@@ -458,18 +482,27 @@ object PlaylistDialogManager {
                 selectAll()
             }
 
-        AlertDialog.Builder(context)
-            .setTitle(
-                "تغییر نام پلی‌لیست"
-            )
-            .setView(input)
-            .setNegativeButton(
-                "لغو",
-                null
-            )
-            .setPositiveButton(
-                "ذخیره"
-            ) { _, _ ->
+        val dialog =
+            AlertDialog.Builder(context)
+                .setTitle(
+                    t(context, "تغییر نام پلی‌لیست")
+                )
+                .setView(input)
+                .setNegativeButton(
+                    t(context, "لغو"),
+                    null
+                )
+                .setPositiveButton(
+                    t(context, "ذخیره"),
+                    null
+                )
+                .create()
+
+        dialog.setOnShowListener {
+
+            dialog.getButton(
+                AlertDialog.BUTTON_POSITIVE
+            ).setOnClickListener {
 
                 val newName =
                     input.text
@@ -477,7 +510,11 @@ object PlaylistDialogManager {
                         .trim()
 
                 if (newName.isEmpty()) {
-                    return@setPositiveButton
+
+                    input.error =
+                        t(context, "نام پلی‌لیست را وارد کنید.")
+
+                    return@setOnClickListener
                 }
 
                 val renamed =
@@ -489,18 +526,17 @@ object PlaylistDialogManager {
 
                 if (!renamed) {
 
-                    AlertDialog.Builder(context)
-                        .setMessage(
-                            "این نام قبلاً استفاده شده است."
-                        )
-                        .setPositiveButton(
-                            "باشه",
-                            null
-                        )
-                        .show()
+                    input.error =
+                        t(context, "این نام قبلاً استفاده شده است.")
+
+                    return@setOnClickListener
                 }
+
+                dialog.dismiss()
             }
-            .show()
+        }
+
+        dialog.show()
     }
 
     private fun confirmDeletePlaylist(
@@ -510,17 +546,17 @@ object PlaylistDialogManager {
 
         AlertDialog.Builder(context)
             .setTitle(
-                "حذف پلی‌لیست"
+                t(context, "حذف پلی‌لیست")
             )
             .setMessage(
                 "پلی‌لیست «$playlistName» حذف شود؟"
             )
             .setNegativeButton(
-                "لغو",
+                t(context, "لغو"),
                 null
             )
             .setPositiveButton(
-                "حذف"
+                t(context, "حذف")
             ) { _, _ ->
 
                 PlaylistVideoManager.deletePlaylist(
@@ -554,6 +590,12 @@ object PlaylistDialogManager {
                         uri
                     )
                 )
+
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
 
         context.startActivity(intent)

@@ -10,6 +10,12 @@ class AudioSyncProcessor : AudioProcessor {
     @Volatile
     private var offsetMs: Long = 0L
 
+    // setOffset() is called from the UI thread while queueInput()
+    // runs on the playback thread. It must not flush() the buffers
+    // directly; it only flags a reset that queueInput() applies.
+    @Volatile
+    private var pendingReset = false
+
     private var sampleRate = 0
     private var channelCount = 0
     private var bytesPerFrame = 0
@@ -34,7 +40,7 @@ class AudioSyncProcessor : AudioProcessor {
                 10_000L
             )
 
-        flush()
+        pendingReset = true
     }
 
     override fun configure(
@@ -43,7 +49,9 @@ class AudioSyncProcessor : AudioProcessor {
 
         configured =
             inputAudioFormat.encoding ==
-                C.ENCODING_PCM_16BIT
+                C.ENCODING_PCM_16BIT &&
+                inputAudioFormat.sampleRate > 0 &&
+                inputAudioFormat.channelCount > 0
 
         sampleRate =
             inputAudioFormat.sampleRate
@@ -62,14 +70,25 @@ class AudioSyncProcessor : AudioProcessor {
     }
 
     override fun isActive(): Boolean {
-        return configured && offsetMs != 0L
+        // Stay in the chain even at offset 0 (pass-through in
+        // queueInput): if the sink drops an inactive processor,
+        // changing the offset later would never take effect.
+        return configured
     }
 
     override fun queueInput(
         inputBuffer: ByteBuffer
     ) {
 
-        if (!configured || !isActive()) {
+        if (pendingReset) {
+            pendingReset = false
+            delayedBytes = ByteArray(0)
+            outputBuffer = AudioProcessor.EMPTY_BUFFER
+            ended = false
+            skipBytes = computeSkipBytes(offsetMs)
+        }
+
+        if (!configured || offsetMs == 0L) {
             outputBuffer = inputBuffer
             return
         }
@@ -277,13 +296,26 @@ class AudioSyncProcessor : AudioProcessor {
             return
         }
 
+        // Append to any output the sink has not claimed yet instead
+        // of overwriting (and losing) it.
+        val pending = outputBuffer
+        val pendingSize =
+            if (pending === AudioProcessor.EMPTY_BUFFER) {
+                0
+            } else {
+                pending.remaining()
+            }
+
         val output =
             ByteBuffer.allocateDirect(
-                delayedBytes.size
+                pendingSize + delayedBytes.size
             ).order(
                 ByteOrder.nativeOrder()
             )
 
+        if (pendingSize > 0) {
+            output.put(pending)
+        }
         output.put(delayedBytes)
         output.flip()
 
@@ -312,6 +344,27 @@ class AudioSyncProcessor : AudioProcessor {
             delayedBytes.isEmpty()
     }
 
+    private fun computeSkipBytes(offset: Long): Int {
+
+        if (
+            !configured ||
+            offset >= 0L ||
+            sampleRate <= 0 ||
+            bytesPerFrame <= 0
+        ) {
+            return 0
+        }
+
+        val value = (
+            (-offset) *
+                sampleRate *
+                bytesPerFrame /
+                1000L
+            ).toInt()
+
+        return value - (value % bytesPerFrame)
+    }
+
     override fun flush() {
 
         delayedBytes =
@@ -322,32 +375,9 @@ class AudioSyncProcessor : AudioProcessor {
 
         ended = false
 
-        skipBytes =
-            if (
-                configured &&
-                offsetMs < 0L &&
-                sampleRate > 0 &&
-                bytesPerFrame > 0
-            ) {
+        pendingReset = false
 
-                (
-                    (-offsetMs) *
-                        sampleRate *
-                        bytesPerFrame /
-                        1000L
-                    ).toInt()
-                    .let { value ->
-                        value -
-                            (
-                                value %
-                                    bytesPerFrame
-                                )
-                    }
-
-            } else {
-
-                0
-            }
+        skipBytes = computeSkipBytes(offsetMs)
     }
 
     override fun reset() {

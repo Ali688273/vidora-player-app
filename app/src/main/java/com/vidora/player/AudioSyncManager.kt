@@ -32,6 +32,10 @@ object AudioSyncManager {
                 key(uri),
                 0L
             )
+            .coerceIn(
+                -10_000L,
+                10_000L
+            )
     }
 
     fun setOffset(

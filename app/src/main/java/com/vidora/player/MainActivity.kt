@@ -2,9 +2,9 @@ package com.vidora.player
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.RecoverableSecurityException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -43,7 +43,18 @@ class MainActivity : ComponentActivity() {
     private val allVideos =
         mutableListOf<VideoItem>()
 
-    private var currentFolder: String? = null
+    // Folder identity is the MediaStore bucket id when available:
+    // two different folders can share one display name (e.g.
+    // internal "Camera" and SD-card "Camera") and used to merge.
+    private var currentFolderKey: String? = null
+    private var currentFolderName: String? = null
+
+    private var suppressSearchCallback = false
+    private var loadGeneration = 0
+    private var isLoadingVideos = false
+    private var skipNextResumeLoad = false
+    private var pendingRenameUri: Uri? = null
+    private var pendingRenameName: String? = null
 
     private var sortMode =
         SortMode.LAST_ACCESS
@@ -65,8 +76,8 @@ class MainActivity : ComponentActivity() {
         newBase: android.content.Context
     ) {
         super.attachBaseContext(
-            VidoraLocaleManager.apply(
-                newBase
+            VidoraThemeManager.wrap(
+                VidoraLocaleManager.apply(newBase)
             )
         )
     }
@@ -157,6 +168,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // onResume follows onCreate immediately and used to run
+        // the whole MediaStore query + rebuild a second time.
+        skipNextResumeLoad = true
+
         if (hasVideoPermission()) {
             loadVideos()
         } else {
@@ -173,15 +188,22 @@ class MainActivity : ComponentActivity() {
         )
         fun paint() {
             tabs.forEach { (id, tab) ->
-                findViewById<Button>(id).setBackgroundResource(
+                val button = findViewById<Button>(id)
+                button.setBackgroundResource(
                     if (tab == homeTab) R.drawable.bg_tab_selected else R.drawable.bg_tab_unselected
                 )
+                button.setTextColor(
+                    if (tab == homeTab) android.graphics.Color.WHITE
+                    else getColor(R.color.vidora_text)
+                )
+                button.elevation = if (tab == homeTab) dp(8).toFloat() else dp(2).toFloat()
             }
         }
         tabs.forEach { (id, tab) ->
             findViewById<Button>(id).setOnClickListener {
                 homeTab = tab
-                currentFolder = null
+                currentFolderKey = null
+                currentFolderName = null
                 paint()
                 displayVideos()
             }
@@ -200,7 +222,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onBackPressed() {
 
-        if (currentFolder != null) {
+        if (currentFolderName != null) {
             openRoot()
             return
         }
@@ -262,10 +284,26 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        currentFolder =
+        currentFolderName =
             savedInstanceState.getString(
                 KEY_CURRENT_FOLDER
             )
+
+        currentFolderKey =
+            savedInstanceState.getString(
+                KEY_CURRENT_FOLDER_KEY
+            )
+
+        val savedTab =
+            savedInstanceState.getInt(
+                KEY_HOME_TAB,
+                HomeTab.FOLDERS.ordinal
+            )
+
+        homeTab =
+            HomeTab.entries.getOrElse(savedTab) {
+                HomeTab.FOLDERS
+            }
 
         val savedSort =
             savedInstanceState.getInt(
@@ -298,7 +336,17 @@ class MainActivity : ComponentActivity() {
 
         outState.putString(
             KEY_CURRENT_FOLDER,
-            currentFolder
+            currentFolderName
+        )
+
+        outState.putString(
+            KEY_CURRENT_FOLDER_KEY,
+            currentFolderKey
+        )
+
+        outState.putInt(
+            KEY_HOME_TAB,
+            homeTab.ordinal
         )
 
         outState.putInt(
@@ -379,6 +427,14 @@ class MainActivity : ComponentActivity() {
             }
     }
 
+    private fun clearSearchSilently() {
+        // Clearing the text fired the watcher (full rebuild +
+        // thumbnail reload) and then the caller rebuilt again.
+        suppressSearchCallback = true
+        searchInput.text.clear()
+        suppressSearchCallback = false
+    }
+
     private fun setupSearch() {
 
         searchInput.hint =
@@ -412,7 +468,9 @@ class MainActivity : ComponentActivity() {
                     before: Int,
                     count: Int
                 ) {
-                    displayVideos()
+                    if (!suppressSearchCallback) {
+                        displayVideos()
+                    }
                 }
 
                 override fun afterTextChanged(
@@ -491,163 +549,192 @@ class MainActivity : ComponentActivity() {
 
     private fun loadVideos() {
 
-        allVideos.clear()
-
         if (!hasVideoPermission()) {
             return
         }
 
-        val collection =
-            if (
-                Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.Q
-            ) {
+        // Query MediaStore off the main thread: with many videos
+        // this froze the home screen on every resume. A generation
+        // counter drops results from superseded loads.
+        val generation = ++loadGeneration
+        isLoadingVideos = true
+        if (allVideos.isEmpty()) {
+            displayVideos()
+        }
 
-                MediaStore.Video.Media
-                    .getContentUri(
-                        MediaStore.VOLUME_EXTERNAL
-                    )
+        val showHidden = VidoraSettings.showHidden(this)
+        val fallbackName = t("ویدئو")
+        val fallbackFolder = t("سایر")
+        val appContext = applicationContext
 
-            } else {
+        Thread {
 
-                MediaStore.Video.Media
-                    .EXTERNAL_CONTENT_URI
-            }
+            val loaded = mutableListOf<VideoItem>()
+            var failed = false
 
-        val projection =
-            arrayOf(
-                MediaStore.Video.Media._ID,
-                MediaStore.Video.Media.DISPLAY_NAME,
-                MediaStore.Video.Media.DURATION,
-                MediaStore.Video.Media.SIZE,
-                MediaStore.Video.Media.DATE_ADDED,
-                MediaStore.Video.Media.BUCKET_DISPLAY_NAME
-            )
+            try {
 
-        contentResolver.query(
-            collection,
-            projection,
-            null,
-            null,
-            "${MediaStore.Video.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
+                val collection =
+                    if (
+                        Build.VERSION.SDK_INT >=
+                        Build.VERSION_CODES.Q
+                    ) {
+                        MediaStore.Video.Media
+                            .getContentUri(
+                                MediaStore.VOLUME_EXTERNAL
+                            )
+                    } else {
+                        MediaStore.Video.Media
+                            .EXTERNAL_CONTENT_URI
+                    }
 
-            val idColumn =
-                cursor.getColumnIndexOrThrow(
-                    MediaStore.Video.Media._ID
-                )
-
-            val nameColumn =
-                cursor.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.DISPLAY_NAME
-                )
-
-            val durationColumn =
-                cursor.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.DURATION
-                )
-
-            val sizeColumn =
-                cursor.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.SIZE
-                )
-
-            val dateColumn =
-                cursor.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.DATE_ADDED
-                )
-
-            val folderColumn =
-                cursor.getColumnIndex(
+                val projection = mutableListOf(
+                    MediaStore.Video.Media._ID,
+                    MediaStore.Video.Media.DISPLAY_NAME,
+                    MediaStore.Video.Media.DURATION,
+                    MediaStore.Video.Media.SIZE,
+                    MediaStore.Video.Media.DATE_ADDED,
                     MediaStore.Video.Media.BUCKET_DISPLAY_NAME
                 )
 
-            while (cursor.moveToNext()) {
-
-                val id =
-                    cursor.getLong(
-                        idColumn
-                    )
-
-                val uri =
-                    Uri.withAppendedPath(
-                        collection,
-                        id.toString()
-                    )
-
-                if (
-                    HiddenVideoManager.isHidden(
-                        this,
-                        uri
-                    ) &&
-                    !VidoraSettings.showHidden(
-                        this
-                    )
-                ) {
-                    continue
+                // BUCKET_ID only exists as a column from API 29.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    projection.add(MediaStore.Video.Media.BUCKET_ID)
                 }
 
-                val name =
-                    cursor.getString(
-                        nameColumn
-                    ) ?: t("ویدئو")
+                appContext.contentResolver.query(
+                    collection,
+                    projection.toTypedArray(),
+                    null,
+                    null,
+                    "${MediaStore.Video.Media.DATE_ADDED} DESC"
+                )?.use { cursor ->
 
-                val duration =
-                    cursor.getLong(
-                        durationColumn
+                    val idColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Video.Media._ID
+                    )
+                    val nameColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Video.Media.DISPLAY_NAME
+                    )
+                    val durationColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Video.Media.DURATION
+                    )
+                    val sizeColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Video.Media.SIZE
+                    )
+                    val dateColumn = cursor.getColumnIndexOrThrow(
+                        MediaStore.Video.Media.DATE_ADDED
+                    )
+                    val folderColumn = cursor.getColumnIndex(
+                        MediaStore.Video.Media.BUCKET_DISPLAY_NAME
+                    )
+                    val bucketIdColumn = cursor.getColumnIndex(
+                        MediaStore.Video.Media.BUCKET_ID
                     )
 
-                val size =
-                    cursor.getLong(
-                        sizeColumn
-                    )
+                    while (cursor.moveToNext()) {
 
-                val dateAdded =
-                    cursor.getLong(
-                        dateColumn
-                    )
+                        val id = cursor.getLong(idColumn)
 
-                val folderName =
-                    if (folderColumn >= 0) {
-                        cursor.getString(
-                            folderColumn
-                        ) ?: t("سایر")
-                    } else {
-                        t("سایر")
-                    }
+                        val uri = Uri.withAppendedPath(
+                            collection,
+                            id.toString()
+                        )
 
-                allVideos.add(
-                    VideoItem(
-                        uri = uri,
-                        name = name,
-                        duration = duration,
-                        size = size,
-                        dateAdded = dateAdded,
-                        folderName =
-                            folderName.ifBlank {
-                                t("سایر")
+                        if (
+                            HiddenVideoManager.isHidden(
+                                appContext,
+                                uri
+                            ) && !showHidden
+                        ) {
+                            continue
+                        }
+
+                        val folderName =
+                            if (folderColumn >= 0) {
+                                cursor.getString(folderColumn)
+                                    ?: fallbackFolder
+                            } else {
+                                fallbackFolder
+                            }.ifBlank { fallbackFolder }
+
+                        val folderKey =
+                            if (bucketIdColumn >= 0 &&
+                                !cursor.isNull(bucketIdColumn)
+                            ) {
+                                "bucket:" +
+                                    cursor.getLong(bucketIdColumn)
+                            } else {
+                                "name:$folderName"
                             }
-                    )
-                )
-            }
-        }
 
-        displayVideos()
+                        loaded.add(
+                            VideoItem(
+                                uri = uri,
+                                name = cursor.getString(nameColumn)
+                                    ?: fallbackName,
+                                duration = cursor
+                                    .getLong(durationColumn)
+                                    .coerceAtLeast(0L),
+                                size = cursor
+                                    .getLong(sizeColumn)
+                                    .coerceAtLeast(0L),
+                                dateAdded = cursor.getLong(dateColumn),
+                                folderName = folderName,
+                                folderKey = folderKey
+                            )
+                        )
+                    }
+                }
+
+            } catch (_: Exception) {
+                // Permission revoked between check and query, or a
+                // provider error: show a message instead of crashing.
+                failed = true
+            }
+
+            runOnUiThread {
+
+                if (generation != loadGeneration ||
+                    isFinishing || isDestroyed
+                ) {
+                    return@runOnUiThread
+                }
+
+                isLoadingVideos = false
+                allVideos.clear()
+                allVideos.addAll(loaded)
+
+                if (failed) {
+                    countText.text =
+                        t("مجوز دسترسی به ویدئوها داده نشد.")
+                }
+
+                displayVideos()
+            }
+        }.start()
     }
 
     private fun displayVideos() {
 
         videoContainer.removeAllViews()
 
+        if (isLoadingVideos && allVideos.isEmpty()) {
+            countText.text = t("در حال بارگذاری ویدئوها...")
+            showEmptyMessage(t("در حال بارگذاری ویدئوها..."))
+            return
+        }
+
         val query =
             searchInput.text
                 .toString()
                 .trim()
-                .lowercase()
+                .lowercase(Locale.ROOT)
 
-        if (currentFolder == null && homeTab != HomeTab.FOLDERS) {
+        if (currentFolderName == null && homeTab != HomeTab.FOLDERS) {
             val filtered = allVideos.filter {
-                query.isBlank() || it.name.lowercase().contains(query)
+                query.isBlank() ||
+                    it.name.lowercase(Locale.ROOT).contains(query)
             }
             when (homeTab) {
                 HomeTab.ALL -> displayVideoList(
@@ -658,13 +745,21 @@ class MainActivity : ComponentActivity() {
                     t("⭐ علاقه‌مندی‌ها"), t("هنوز ویدئوی علاقه‌مندی نداری.")
                 )
                 HomeTab.HISTORY -> displayVideoList(
+                    // "Continue watching" is most-recently-watched
+                    // first, not highest progress percent first.
                     filtered.filter { PlaybackHistoryManager.getPosition(this, it.uri) > 0L }
-                        .sortedByDescending { PlaybackHistoryManager.getProgressPercent(this, it.uri) },
+                        .sortedWith(
+                            compareByDescending<VideoItem> {
+                                PlaybackHistoryManager.getUpdatedAt(this, it.uri)
+                            }.thenByDescending {
+                                PlaybackHistoryManager.getProgressPercent(this, it.uri)
+                            }
+                        ),
                     t("🕘 ادامه تماشا"), t("هنوز ویدئویی برای ادامه تماشا نیست.")
                 )
                 HomeTab.FOLDERS -> displayFolders(query)
             }
-        } else if (currentFolder == null) {
+        } else if (currentFolderName == null) {
 
             displayFolders(
                 query
@@ -673,7 +768,8 @@ class MainActivity : ComponentActivity() {
         } else {
 
             displayFolderVideos(
-                currentFolder!!,
+                currentFolderKey,
+                currentFolderName!!,
                 query
             )
         }
@@ -683,23 +779,28 @@ class MainActivity : ComponentActivity() {
         query: String
     ) {
 
+        // Group by bucket identity, not display name alone, so
+        // same-named folders on different storages stay separate.
         val folders =
             allVideos
                 .groupBy {
-                    it.folderName
+                    it.folderKey
                 }
-                .toSortedMap(
-                    compareBy {
-                        it.lowercase()
-                    }
-                )
+                .values
+                .sortedBy {
+                    it.first().folderName.lowercase(Locale.ROOT)
+                }
 
+        // folderKey, folderName, matching video count
         val visibleFolders =
-            mutableListOf<Pair<String, Int>>()
+            mutableListOf<Triple<String, String, Int>>()
 
         var visibleVideoCount = 0
 
-        folders.forEach { (folderName, videos) ->
+        folders.forEach { videos ->
+
+            val folderKey = videos.first().folderKey
+            val folderName = videos.first().folderName
 
             val matchingVideos =
                 if (query.isBlank()) {
@@ -707,7 +808,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     videos.filter {
                         it.name
-                            .lowercase()
+                            .lowercase(Locale.ROOT)
                             .contains(query)
                     }
                 }
@@ -720,7 +821,11 @@ class MainActivity : ComponentActivity() {
             }
 
             visibleFolders.add(
-                folderName to matchingVideos.size
+                Triple(
+                    folderKey,
+                    folderName,
+                    matchingVideos.size
+                )
             )
 
             visibleVideoCount +=
@@ -749,7 +854,8 @@ class MainActivity : ComponentActivity() {
 
                 addFolderItem(
                     item.first,
-                    item.second
+                    item.second,
+                    item.third
                 )
             }
         }
@@ -809,7 +915,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun displayFolderGrid(
-        folders: List<Pair<String, Int>>
+        folders: List<Triple<String, String, Int>>
     ) {
 
         displayResponsiveGrid(
@@ -823,12 +929,14 @@ class MainActivity : ComponentActivity() {
             addGridFolderItem(
                 row,
                 folder.first,
-                folder.second
+                folder.second,
+                folder.third
             )
         }
     }
 
     private fun displayFolderVideos(
+        folderKey: String?,
         folderName: String,
         query: String
     ) {
@@ -836,12 +944,18 @@ class MainActivity : ComponentActivity() {
         val videos =
             allVideos
                 .filter {
-                    it.folderName == folderName
+                    // Key is null only for state restored from an
+                    // older version that saved just the name.
+                    if (folderKey != null) {
+                        it.folderKey == folderKey
+                    } else {
+                        it.folderName == folderName
+                    }
                 }
                 .filter {
                     query.isBlank() ||
                         it.name
-                            .lowercase()
+                            .lowercase(Locale.ROOT)
                             .contains(query)
                 }
                 .let {
@@ -917,7 +1031,7 @@ class MainActivity : ComponentActivity() {
 
             SortMode.NAME ->
                 videos.sortedBy {
-                    it.name.lowercase()
+                    it.name.lowercase(Locale.ROOT)
                 }
 
             SortMode.SIZE ->
@@ -933,7 +1047,7 @@ class MainActivity : ComponentActivity() {
                             it.uri
                         )
                     }.thenBy {
-                        it.name.lowercase()
+                        it.name.lowercase(Locale.ROOT)
                     }
                 )
         }
@@ -1016,6 +1130,27 @@ class MainActivity : ComponentActivity() {
                 index
             )
         }
+
+        // Pad the last row with spacers, otherwise its items
+        // stretch to full width (weight) and look broken.
+        val remainder = itemCount % safeColumnCount
+        if (remainder != 0) {
+            row?.let { lastRow ->
+                repeat(safeColumnCount - remainder) {
+                    lastRow.addView(
+                        View(this),
+                        LinearLayout.LayoutParams(
+                            0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f
+                        ).apply {
+                            marginStart = dp(2)
+                            marginEnd = dp(2)
+                        }
+                    )
+                }
+            }
+        }
     }
 
     private fun isLandscape(): Boolean {
@@ -1043,6 +1178,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addFolderItem(
+        folderKey: String,
         folderName: String,
         videoCount: Int
     ) {
@@ -1068,6 +1204,8 @@ class MainActivity : ComponentActivity() {
         nameText.text =
             folderName
 
+        paintFolderIcon(view, folderName)
+
         infoText.text =
             folderCountText(
                 videoCount
@@ -1075,10 +1213,13 @@ class MainActivity : ComponentActivity() {
 
         view.setOnClickListener {
 
-            currentFolder =
+            currentFolderKey =
+                folderKey
+
+            currentFolderName =
                 folderName
 
-            searchInput.text.clear()
+            clearSearchSilently()
 
             displayVideos()
         }
@@ -1090,6 +1231,7 @@ class MainActivity : ComponentActivity() {
 
     private fun addGridFolderItem(
         parent: LinearLayout,
+        folderKey: String,
         folderName: String,
         videoCount: Int
     ) {
@@ -1115,6 +1257,8 @@ class MainActivity : ComponentActivity() {
         nameText.text =
             folderName
 
+        paintFolderIcon(view, folderName)
+
         infoText.text =
             folderCountText(
                 videoCount
@@ -1122,10 +1266,13 @@ class MainActivity : ComponentActivity() {
 
         view.setOnClickListener {
 
-            currentFolder =
+            currentFolderKey =
+                folderKey
+
+            currentFolderName =
                 folderName
 
-            searchInput.text.clear()
+            clearSearchSilently()
 
             displayVideos()
         }
@@ -1150,6 +1297,25 @@ class MainActivity : ComponentActivity() {
         parent.addView(
             view
         )
+    }
+
+
+    private fun paintFolderIcon(view: View, folderName: String) {
+        val icon = view.findViewById<TextView>(R.id.folderIcon) ?: return
+        val colors = intArrayOf(
+            0xFF7C5CFF.toInt(), 0xFF00B8D9.toInt(), 0xFFFF4D8D.toInt(),
+            0xFFFF8A00.toInt(), 0xFF00B894.toInt(), 0xFF4D7CFF.toInt()
+        )
+        // Not abs(): abs(Int.MIN_VALUE) stays negative and would
+        // index the array out of bounds. (Math.floorMod needs
+        // API 24; minSdk is 23.)
+        val hash = folderName.hashCode()
+        val color = colors[((hash % colors.size) + colors.size) % colors.size]
+        icon.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(color, 0xFF1B2347.toInt())
+        ).apply { cornerRadius = dp(16).toFloat() }
+        icon.elevation = dp(6).toFloat()
     }
 
     private fun folderCountText(
@@ -1333,7 +1499,10 @@ class MainActivity : ComponentActivity() {
             android.R.drawable.ic_media_play
         )
 
-        loadThumbnail(
+        // Cached, pooled and downscaled; the old code started an
+        // unbounded new thread with a full-size frame per row.
+        ThumbnailLoader.load(
+            this,
             video.uri,
             thumbnail
         )
@@ -1353,52 +1522,6 @@ class MainActivity : ComponentActivity() {
 
             true
         }
-    }
-
-    private fun loadThumbnail(
-        uri: Uri,
-        imageView: ImageView
-    ) {
-
-        Thread {
-
-            val bitmap =
-                try {
-
-                    val retriever =
-                        MediaMetadataRetriever()
-
-                    retriever.setDataSource(
-                        this,
-                        uri
-                    )
-
-                    val frame =
-                        retriever.getFrameAtTime(
-                            0,
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                        )
-
-                    retriever.release()
-
-                    frame
-
-                } catch (_: Exception) {
-
-                    null
-                }
-
-            imageView.post {
-
-                if (bitmap != null) {
-
-                    imageView.setImageBitmap(
-                        bitmap
-                    )
-                }
-            }
-
-        }.start()
     }
 
     private fun showVideoMenu(
@@ -1563,39 +1686,133 @@ class MainActivity : ComponentActivity() {
                 t("ذخیره")
             ) { _, _ ->
 
-                val newName =
+                var newName =
                     input.text
                         .toString()
                         .trim()
+                        .replace("/", "_")
+                        .replace("\\", "_")
 
                 if (newName.isBlank()) {
                     return@setPositiveButton
                 }
 
-                try {
+                // Keep the original extension if the user removed
+                // it; MediaStore otherwise rejects the rename or
+                // the file loses its video type.
+                val oldExtension =
+                    video.name.substringAfterLast('.', "")
+                if (oldExtension.isNotBlank() &&
+                    !newName.contains('.')
+                ) {
+                    newName = "$newName.$oldExtension"
+                }
 
-                    contentResolver.update(
-                        video.uri,
-                        android.content.ContentValues().apply {
-                            put(
-                                MediaStore.Video.Media.DISPLAY_NAME,
-                                newName
-                            )
-                        },
-                        null,
-                        null
+                if (newName == video.name) {
+                    return@setPositiveButton
+                }
+
+                applyRename(video.uri, newName, allowRecoverable = true)
+            }
+            .show()
+    }
+
+    private fun applyRename(
+        uri: Uri,
+        newName: String,
+        allowRecoverable: Boolean
+    ) {
+
+        try {
+
+            val rows = contentResolver.update(
+                uri,
+                android.content.ContentValues().apply {
+                    put(
+                        MediaStore.Video.Media.DISPLAY_NAME,
+                        newName
                     )
+                },
+                null,
+                null
+            )
 
-                    loadVideos()
+            // The old code ignored the result and reloaded as if
+            // the rename had succeeded even when 0 rows changed.
+            if (rows > 0) {
+                loadVideos()
+            } else {
+                showTemporaryMessage(
+                    t("تغییر نام انجام نشد.")
+                )
+            }
 
+        } catch (e: Exception) {
+
+            // Android 10+: renaming media owned by another app
+            // needs the user's consent through this system dialog;
+            // without it rename always failed for such videos.
+            // (Guarded instanceof: the class does not exist below
+            // API 29, minSdk is 23.)
+            if (allowRecoverable &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                e is RecoverableSecurityException
+            ) {
+                pendingRenameUri = uri
+                pendingRenameName = newName
+                try {
+                    startIntentSenderForResult(
+                        e.userAction.actionIntent.intentSender,
+                        REQUEST_RENAME,
+                        null,
+                        0,
+                        0,
+                        0
+                    )
                 } catch (_: Exception) {
-
+                    pendingRenameUri = null
+                    pendingRenameName = null
                     showTemporaryMessage(
                         t("تغییر نام انجام نشد.")
                     )
                 }
+            } else {
+                showTemporaryMessage(
+                    t("تغییر نام انجام نشد.")
+                )
             }
-            .show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+
+        super.onActivityResult(requestCode, resultCode, data)
+
+        when (requestCode) {
+
+            REQUEST_RENAME -> {
+                val uri = pendingRenameUri
+                val name = pendingRenameName
+                pendingRenameUri = null
+                pendingRenameName = null
+                if (resultCode == RESULT_OK &&
+                    uri != null && name != null
+                ) {
+                    applyRename(uri, name, allowRecoverable = false)
+                }
+            }
+
+            REQUEST_DELETE -> {
+                if (resultCode == RESULT_OK) {
+                    loadVideos()
+                }
+            }
+        }
     }
 
     private fun deleteVideo(
@@ -1634,7 +1851,7 @@ class MainActivity : ComponentActivity() {
 
                         startIntentSenderForResult(
                             request.intentSender,
-                            8001,
+                            REQUEST_DELETE,
                             null,
                             0,
                             0,
@@ -1644,13 +1861,19 @@ class MainActivity : ComponentActivity() {
 
                     } else {
 
-                        contentResolver.delete(
+                        val rows = contentResolver.delete(
                             video.uri,
                             null,
                             null
                         )
 
-                        loadVideos()
+                        if (rows > 0) {
+                            loadVideos()
+                        } else {
+                            showTemporaryMessage(
+                                t("حذف ویدئو انجام نشد.")
+                            )
+                        }
                     }
 
                 } catch (_: Exception) {
@@ -1709,10 +1932,13 @@ class MainActivity : ComponentActivity() {
 
     private fun openRoot() {
 
-        currentFolder =
+        currentFolderKey =
             null
 
-        searchInput.text.clear()
+        currentFolderName =
+            null
+
+        clearSearchSilently()
 
         displayVideos()
     }
@@ -1812,6 +2038,15 @@ class MainActivity : ComponentActivity() {
             return "0 MB"
         }
 
+        if (size < 1024L * 1024L) {
+
+            return String.format(
+                Locale.US,
+                "%.0f KB",
+                size / 1024.0
+            )
+        }
+
         val mb =
             size / 1024.0 / 1024.0
 
@@ -1847,6 +2082,11 @@ class MainActivity : ComponentActivity() {
 
         super.onResume()
 
+        if (skipNextResumeLoad) {
+            skipNextResumeLoad = false
+            return
+        }
+
         if (hasVideoPermission()) {
             loadVideos()
         }
@@ -1862,6 +2102,15 @@ class MainActivity : ComponentActivity() {
 
         private const val KEY_CURRENT_FOLDER =
             "current_folder"
+
+        private const val KEY_CURRENT_FOLDER_KEY =
+            "current_folder_key"
+
+        private const val KEY_HOME_TAB =
+            "home_tab"
+
+        private const val REQUEST_DELETE = 8001
+        private const val REQUEST_RENAME = 8002
 
         private const val KEY_SORT_MODE =
             "sort_mode"
@@ -1879,6 +2128,7 @@ class MainActivity : ComponentActivity() {
         val duration: Long,
         val size: Long,
         val dateAdded: Long,
-        val folderName: String
+        val folderName: String,
+        val folderKey: String = folderName
     )
 }

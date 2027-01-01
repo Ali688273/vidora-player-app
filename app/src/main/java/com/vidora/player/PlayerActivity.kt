@@ -90,6 +90,9 @@ class PlayerActivity : FragmentActivity() {
 
     internal var pendingResumePosition = 0L
     internal var resumePositionApplied = false
+    // فقط وقتی ویدئو تازه باز می‌شود خودکار پخش شود؛ بارگذاری زیرنویس
+    // یا بازگشت از وقفه نباید ویدئوی متوقف‌شده کاربر را خودکار پخش کند.
+    internal var pendingAutoPlay = true
 
     internal val controlsHandler =
         Handler(Looper.getMainLooper())
@@ -111,6 +114,7 @@ class PlayerActivity : FragmentActivity() {
         object : Runnable {
 
             override fun run() {
+                if (isDestroyed || isFinishing) return
                 updateProgress()
 
                 progressHandler.postDelayed(
@@ -287,9 +291,11 @@ class PlayerActivity : FragmentActivity() {
             savedInstanceState
         )
 
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        )
+        if (PlaybackSettings.keepScreenOn(this)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         setContentView(
             R.layout.activity_player
@@ -336,6 +342,9 @@ class PlayerActivity : FragmentActivity() {
     }
 
     private fun bindViews() {
+
+        findViewById<android.widget.TextView>(R.id.playerTitleText).text =
+            intent.getStringExtra(EXTRA_VIDEO_NAME) ?: "ویدورا پلیر"
 
         playerView =
             findViewById(R.id.playerView)
@@ -435,6 +444,15 @@ class PlayerActivity : FragmentActivity() {
 
         lockedOverlay =
             findViewById(R.id.lockedOverlay)
+    }
+
+    /** عنوان ویدئو در نوار بالا؛ با رفتن به ویدئوی بعدی هم به‌روز می‌شود. */
+    internal fun updatePlayerTitle() {
+        val title = intent.getStringExtra(EXTRA_VIDEO_NAME)
+            ?.takeIf { it.isNotBlank() }
+            ?: getIncomingVideoUri()?.let { getVideoName(it) }
+            ?: p("ویدورا پلیر", "Vidora Player")
+        findViewById<TextView>(R.id.playerTitleText)?.text = title
     }
 
     internal fun isPersian(): Boolean {
@@ -621,18 +639,20 @@ class PlayerActivity : FragmentActivity() {
                     )
         }
 
-        currentTimeText.text =
-            formatTime(position)
+        if (!progressUserSeeking) {
+            currentTimeText.text =
+                formatTime(position)
 
-        remainingTimeText.text =
-            "-${
-                formatTime(
-                    (
-                        duration -
-                            position
-                    ).coerceAtLeast(0L)
-                )
-            }"
+            remainingTimeText.text =
+                "-${
+                    formatTime(
+                        (
+                            duration -
+                                position
+                        ).coerceAtLeast(0L)
+                    )
+                }"
+        }
 
         totalTimeText.text =
             formatTime(duration)
@@ -647,6 +667,9 @@ class PlayerActivity : FragmentActivity() {
      * دوباره اعمال کنیم.
      */
     internal fun applyAspectMode() {
+
+        if (!::playerView.isInitialized) return
+        aspectIndex = aspectIndex.coerceIn(0, 4)
 
         val mode =
             when (aspectIndex) {
@@ -730,13 +753,14 @@ class PlayerActivity : FragmentActivity() {
 
     internal fun saveDisplaySettings() {
 
+        // روشنایی سیستم (-1) نباید روی مقدار ذخیره‌شده کاربر نوشته شود.
         val currentBrightness =
             window.attributes
                 .screenBrightness
                 .takeIf {
                     it >= 0f
                 }
-                ?: 0.5f
+                ?: return
 
         getSharedPreferences(
             DISPLAY_PREFS,
@@ -836,10 +860,7 @@ class PlayerActivity : FragmentActivity() {
                 View.GONE
 
             lockButton.text =
-                p(
-                    "قفل",
-                    "Lock"
-                )
+                "🔒"
 
             showPlayerControlsTemporarily()
             true
@@ -869,10 +890,7 @@ class PlayerActivity : FragmentActivity() {
                 View.GONE
 
             lockButton.text =
-                p(
-                    "قفل",
-                    "Lock"
-                )
+                "🔒"
 
             showPlayerControlsTemporarily()
         }
@@ -910,7 +928,8 @@ class PlayerActivity : FragmentActivity() {
         super.onUserLeaveHint()
 
         // پخش پس‌زمینه صدا: بدون PiP، فقط صدا ادامه پیدا می‌کند.
-        if (!isBackgroundAudioEnabled()) {
+        // ویدئوی متوقف‌شده هم وارد PiP نمی‌شود.
+        if (!isBackgroundAudioEnabled() && player?.isPlaying == true) {
             enterPictureInPictureModeIfPossible()
         }
     }

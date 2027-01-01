@@ -43,6 +43,13 @@ internal fun PlayerActivity.connectToPlaybackService() {
                 controllerFuture?.get()
                     ?: return@addListener
 
+            // اگر کاربر قبل از اتصال سرویس خارج شده، پخش شروع نشود و
+            // Activity بسته‌شده دوباره زنده نشود.
+            if (isExitingPlayer || isFinishing || isDestroyed) {
+                MediaController.releaseFuture(controllerFuture!!)
+                return@addListener
+            }
+
             player =
                 controller
 
@@ -139,9 +146,9 @@ internal fun PlayerActivity.exitPlayer() {
         progressRunnable
     )
 
-    controlsHandler.removeCallbacks(
-        hideControlsRunnable
-    )
+    controlsHandler.removeCallbacksAndMessages(null)
+    sleepHandler.removeCallbacksAndMessages(null)
+    sleepTimerRunnable = null
 
     stopPlaybackCompletely()
 
@@ -159,7 +166,10 @@ internal fun PlayerActivity.enterPictureInPictureModeIfPossible() {
 
     if (
         Build.VERSION.SDK_INT <
-        Build.VERSION_CODES.O
+        Build.VERSION_CODES.O ||
+        !packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
+        )
     ) {
         return
     }
@@ -175,14 +185,18 @@ internal fun PlayerActivity.enterPictureInPictureModeIfPossible() {
     enteringPictureInPicture =
         true
 
+    val videoSize = player?.videoSize
+    val aspect = if (
+        videoSize != null && videoSize.width > 0 && videoSize.height > 0 &&
+        videoSize.width.toFloat() / videoSize.height in 0.42f..2.39f
+    ) {
+        Rational(videoSize.width, videoSize.height)
+    } else {
+        Rational(16, 9)
+    }
     val params =
         PictureInPictureParams.Builder()
-            .setAspectRatio(
-                Rational(
-                    16,
-                    9
-                )
-            )
+            .setAspectRatio(aspect)
             .build()
 
     try {
@@ -221,16 +235,14 @@ internal fun PlayerActivity.handlePlayerPause() {
         return
     }
 
-    if (
+    // پرچم قدیمی نباید ویدئویی را که کاربر خودش متوقف کرده دوباره پخش کند.
+    wasPlayingBeforePause =
         currentPlayer != null &&
-        currentPlayer.isPlaying &&
-        !isInPictureInPictureMode &&
-        !enteringPictureInPicture
-    ) {
+            currentPlayer.isPlaying &&
+            !isInPictureInPictureMode &&
+            !enteringPictureInPicture
 
-        wasPlayingBeforePause =
-            true
-
+    if (wasPlayingBeforePause && currentPlayer != null) {
         currentPlayer.pause()
 
         updatePauseButton()
@@ -248,9 +260,19 @@ internal fun PlayerActivity.handlePlayerResume() {
         announce = false
     )
 
-    VidoraAudioRouteManager.applyCurrentRouteVolume(
-        this
-    )
+    // قبل از اتصال سرویس، player خالی است و نباید مسیر صدا بازنویسی شود.
+    // صدای صفر کاربر هم هرگز اینجا بالا برده نمی‌شود.
+    if (player != null) {
+        VidoraAudioRouteManager.applyCurrentRouteVolume(
+            this
+        )
+    }
+    if (PlaybackSettings.keepScreenOn(this)) {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    } else {
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    (playerView as? VidoraPlayerView)?.refreshKeepScreenOn()
 
     if (
         isExitingPlayer ||
@@ -300,17 +322,11 @@ internal fun PlayerActivity.handlePlayerStop() {
 
 internal fun PlayerActivity.handlePlayerDestroy() {
 
-    progressHandler.removeCallbacks(
-        progressRunnable
-    )
+    progressHandler.removeCallbacksAndMessages(null)
 
-    controlsHandler.removeCallbacks(
-        hideControlsRunnable
-    )
+    controlsHandler.removeCallbacksAndMessages(null)
 
-    sleepTimerRunnable?.let {
-        sleepHandler.removeCallbacks(it)
-    }
+    sleepHandler.removeCallbacksAndMessages(null)
 
     sleepTimerRunnable =
         null

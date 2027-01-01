@@ -16,7 +16,7 @@ import androidx.media3.common.Player
  * امضا یا PlaybackService ایجاد نمی‌کند.
  */
 class PlaybackAutoSaveManager(
-    private val context: Context,
+    context: Context,
     private val playerProvider: () -> Player?,
     private val uriProvider: () -> Uri?,
     private val externalVideoProvider: () -> Boolean
@@ -26,6 +26,10 @@ class PlaybackAutoSaveManager(
 
         private const val SAVE_INTERVAL_MS = 5000L
     }
+
+    // Only the application context is kept, so this manager can
+    // never leak the PlayerActivity that created it.
+    private val appContext: Context = context.applicationContext
 
     private val handler =
         Handler(Looper.getMainLooper())
@@ -91,11 +95,16 @@ class PlaybackAutoSaveManager(
             return
         }
 
+        // duration is C.TIME_UNSET (huge negative) until the media
+        // is ready, and for live streams; store 0 = unknown instead.
+        val safeDuration =
+            if (duration > 0L) duration else 0L
+
         PlaybackHistoryManager.save(
-            context,
+            appContext,
             uri,
             position,
-            duration
+            safeDuration
         )
     }
 

@@ -19,7 +19,7 @@ class VidoraPlayerView @JvmOverloads constructor(
 
     init {
 
-        keepScreenOn = true
+        keepScreenOn = PlaybackSettings.keepScreenOn(context)
 
         controllerAutoShow = true
 
@@ -61,9 +61,16 @@ class VidoraPlayerView @JvmOverloads constructor(
 
         subtitleView?.apply {
 
+            setApplyEmbeddedStyles(false)
+            setApplyEmbeddedFontSizes(false)
             applySettings()
 
             invalidate()
         }
+    }
+
+    /** تنظیم «روشن ماندن صفحه» بعد از برگشت از تنظیمات هم اعمال شود. */
+    fun refreshKeepScreenOn() {
+        keepScreenOn = PlaybackSettings.keepScreenOn(context)
     }
 }

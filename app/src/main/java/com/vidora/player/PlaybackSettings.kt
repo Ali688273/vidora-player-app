@@ -40,15 +40,18 @@ object PlaybackSettings {
     fun getDefaultSpeed(
         context: Context
     ): Float {
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_SPEED,
                 1.0f
             )
-            .coerceIn(
-                0.1f,
-                5.0f
-            )
+
+        // coerceIn(NaN) stays NaN and would break setPlaybackSpeed.
+        return if (stored.isFinite()) {
+            stored.coerceIn(0.1f, 5.0f)
+        } else {
+            1.0f
+        }
     }
 
     fun setDefaultSpeed(
@@ -59,10 +62,11 @@ object PlaybackSettings {
             .edit()
             .putFloat(
                 KEY_SPEED,
-                value.coerceIn(
-                    0.1f,
-                    5.0f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(0.1f, 5.0f)
+                } else {
+                    1.0f
+                }
             )
             .apply()
     }
@@ -75,6 +79,7 @@ object PlaybackSettings {
                 KEY_ASPECT,
                 0
             )
+            .coerceIn(0, 4)
     }
 
     fun setDefaultAspect(
@@ -85,7 +90,7 @@ object PlaybackSettings {
             .edit()
             .putInt(
                 KEY_ASPECT,
-                value
+                value.coerceIn(0, 4)
             )
             .apply()
     }
@@ -208,15 +213,17 @@ object PlaybackSettings {
     fun getSubtitleSize(
         context: Context
     ): Float {
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_SUBTITLE_SIZE,
                 0.0533f
             )
-            .coerceIn(
-                0.025f,
-                0.12f
-            )
+
+        return if (stored.isFinite()) {
+            stored.coerceIn(0.025f, 0.12f)
+        } else {
+            0.0533f
+        }
     }
 
     fun setSubtitleSize(
@@ -227,10 +234,11 @@ object PlaybackSettings {
             .edit()
             .putFloat(
                 KEY_SUBTITLE_SIZE,
-                value.coerceIn(
-                    0.025f,
-                    0.12f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(0.025f, 0.12f)
+                } else {
+                    0.0533f
+                }
             )
             .apply()
     }

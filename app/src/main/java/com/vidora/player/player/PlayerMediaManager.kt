@@ -29,10 +29,11 @@ internal fun PlayerActivity.handlePlaybackEnded() {
         return
     }
 
+    // خاموش بودن پخش خودکار یعنی توقف؛ تصادفی بودن به‌تنهایی آن را
+    // لغو نمی‌کند. فقط «تکرار همه» صریح کاربر ادامه می‌دهد.
     if (
         !PlaybackSettings.autoPlayNext(this) &&
-        repeatModeState != 2 &&
-        !shuffleEnabled
+        repeatModeState != 2
     ) {
 
         updatePauseButton()
@@ -255,7 +256,12 @@ internal fun PlayerActivity.initializePlayer() {
 
     val uri =
         getIncomingVideoUri()
-            ?: return
+            ?: run {
+                showTemporaryMessage(
+                    p("ویدئویی برای پخش پیدا نشد.", "No video to play.")
+                )
+                return
+            }
 
     if (isExternalVideo()) {
 
@@ -306,15 +312,22 @@ internal fun PlayerActivity.loadVideoWithSubtitle(
         subtitleUri
     )
 
+    // انتخاب زیرنویس نباید ویدئو را از اول شروع یا ویدئوی متوقف را پخش کند.
+    val position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+    val wasPlaying = player?.isPlaying == true
     createPlayerWithSubtitle(
         videoUri,
-        subtitleUri
+        subtitleUri,
+        resumePositionOverride = position,
+        autoPlay = wasPlaying
     )
 }
 
 internal fun PlayerActivity.createPlayerWithSubtitle(
     videoUri: Uri,
-    subtitleUri: Uri
+    subtitleUri: Uri,
+    resumePositionOverride: Long? = null,
+    autoPlay: Boolean = true
 ) {
 
     val subtitleMimeType =
@@ -340,6 +353,12 @@ internal fun PlayerActivity.createPlayerWithSubtitle(
             .setSelectionFlags(
                 C.SELECTION_FLAG_DEFAULT
             )
+            .setTimeOffsetUs(
+                (SubtitleSyncManager.getOffset(this, videoUri)
+                    .coerceIn(-60_000L, 60_000L) +
+                    SubtitleSettings.getDelay(this)
+                        .coerceIn(-60_000L, 60_000L)) * 1000L
+            )
             .build()
 
     val mediaItem =
@@ -351,7 +370,9 @@ internal fun PlayerActivity.createPlayerWithSubtitle(
             .build()
 
     createPlayer(
-        mediaItem
+        mediaItem,
+        resumePositionOverride = resumePositionOverride,
+        autoPlay = autoPlay
     )
 }
 
@@ -482,7 +503,9 @@ internal fun PlayerActivity.getDisplayName(
 }
 
 internal fun PlayerActivity.createPlayer(
-    mediaItem: MediaItem
+    mediaItem: MediaItem,
+    resumePositionOverride: Long? = null,
+    autoPlay: Boolean = true
 ) {
 
     val currentPlayer =
@@ -499,8 +522,11 @@ internal fun PlayerActivity.createPlayer(
         )
     }
 
+    pendingAutoPlay = autoPlay
     pendingResumePosition =
-        if (
+        if (resumePositionOverride != null) {
+            resumePositionOverride.coerceAtLeast(0L)
+        } else if (
             isExternalVideo() ||
             !VidoraSettings.autoResume(this)
         ) {
@@ -539,6 +565,10 @@ internal fun PlayerActivity.createPlayer(
         mediaItem
     )
 
+    if (currentSpeed.isNaN() || currentSpeed.isInfinite()) currentSpeed = 1.0f
+    currentSpeed = currentSpeed.coerceIn(0.1f, 5.0f)
+    repeatEnabled = repeatModeState == 1
+
     currentPlayer.repeatMode =
         if (repeatEnabled) {
 
@@ -558,10 +588,17 @@ internal fun PlayerActivity.createPlayer(
 
     updateSpeedText()
 
+    val previousUri = getIncomingVideoUri()?.toString()
     intent.putExtra(
         PlayerActivity.EXTRA_VIDEO_URI,
         videoUri.toString()
     )
+    if (intent.getStringExtra(PlayerActivity.EXTRA_VIDEO_NAME).isNullOrBlank() ||
+        previousUri != videoUri.toString()
+    ) {
+        intent.putExtra(PlayerActivity.EXTRA_VIDEO_NAME, getVideoName(videoUri))
+    }
+    updatePlayerTitle()
 
     updateFavoriteButton()
     updatePauseButton()
@@ -573,11 +610,8 @@ internal fun PlayerActivity.createPlayer(
     showPlayerControlsTemporarily()
 
     if (
-        pendingResumePosition <= 0L
+        pendingResumePosition <= 0L && pendingAutoPlay
     ) {
-        VidoraAudioRouteManager.ensureSystemMediaVolumeAudible(
-            this
-        )
         currentPlayer.play()
     }
 }
@@ -602,7 +636,7 @@ internal fun PlayerActivity.applyPendingResumePosition() {
 
     if (position <= 0L) {
 
-        currentPlayer.play()
+        if (pendingAutoPlay) currentPlayer.play()
 
         return
     }
@@ -638,11 +672,7 @@ internal fun PlayerActivity.applyPendingResumePosition() {
     } catch (_: Exception) {
     }
 
-    VidoraAudioRouteManager.ensureSystemMediaVolumeAudible(
-        this
-    )
-
-    currentPlayer.play()
+    if (pendingAutoPlay) currentPlayer.play()
 
     updateProgress()
     updatePauseButton()
@@ -1108,7 +1138,8 @@ internal fun PlayerActivity.getVideoName(
     uri: Uri
 ): String {
 
-    return contentResolver.query(
+    return try {
+        contentResolver.query(
         uri,
         arrayOf(
             MediaStore.Video.Media.DISPLAY_NAME
@@ -1138,6 +1169,9 @@ internal fun PlayerActivity.getVideoName(
         "ویدئوی ناشناس",
         "Unknown video"
     )
+    } catch (_: Exception) {
+        uri.lastPathSegment ?: p("ویدئوی ناشناس", "Unknown video")
+    }
 }
 
 internal fun PlayerActivity.savePosition() {
@@ -1168,10 +1202,17 @@ internal fun PlayerActivity.savePosition() {
         return
     }
 
+    // نزدیک پایان، دفعه بعد از اول شروع شود؛ نه اینکه هر بار
+    // روی چند ثانیه آخر گیر کند و فوراً تمام شود.
+    if (position >= duration - 3_000L) {
+        PlaybackHistoryManager.clear(this, uri)
+        return
+    }
+
     PlaybackHistoryManager.save(
         this,
         uri,
-        position,
+        position.coerceIn(0L, duration),
         duration
     )
 }
@@ -1285,6 +1326,10 @@ internal fun PlayerActivity.deleteVideo(
                 )
 
                 exitPlayer()
+            } else {
+                showTemporaryMessage(
+                    p("حذف ویدئو انجام نشد.", "Video deletion failed.")
+                )
             }
         }
 

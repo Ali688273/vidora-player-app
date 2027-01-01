@@ -34,15 +34,17 @@ object SubtitleSettings {
     fun getSize(
         context: Context
     ): Float {
-        return prefs(context)
+        val stored = prefs(context)
             .getFloat(
                 KEY_SIZE,
                 0.0533f
             )
-            .coerceIn(
-                0.025f,
-                0.12f
-            )
+
+        return if (stored.isFinite()) {
+            stored.coerceIn(0.025f, 0.12f)
+        } else {
+            0.0533f
+        }
     }
 
     fun setSize(
@@ -53,10 +55,11 @@ object SubtitleSettings {
             .edit()
             .putFloat(
                 KEY_SIZE,
-                value.coerceIn(
-                    0.025f,
-                    0.12f
-                )
+                if (value.isFinite()) {
+                    value.coerceIn(0.025f, 0.12f)
+                } else {
+                    0.0533f
+                }
             )
             .apply()
     }

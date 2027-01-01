@@ -112,42 +112,14 @@ internal object VidoraAudioRouteManager {
             audioManager ?: return
 
         lastRoute = detectRoute(manager)
-        mutedAfterHeadphoneRemoval = false
-
-        currentPlayer.volume = 1f
+        // A fresh player defaults to volume 1: if we are still in
+        // the muted-after-headphone-removal state, re-apply the
+        // mute instead of blasting sound on the speaker.
+        currentPlayer.volume =
+            if (mutedAfterHeadphoneRemoval) 0f else 1f
     }
 
-    /**
-     * اگر Media volume سیستم صفر باشد، هنگام شروع پخش فقط یک پله بالا می‌رود.
-     */
-    fun ensureSystemMediaVolumeAudible(
-        context: PlayerActivity
-    ) {
-        val manager =
-            context.getSystemService(
-                Context.AUDIO_SERVICE
-            ) as? AudioManager
-                ?: return
-
-        if (manager.isVolumeFixed()) {
-            return
-        }
-
-        if (
-            manager.getStreamVolume(
-                AudioManager.STREAM_MUSIC
-            ) <= 0
-        ) {
-            try {
-                manager.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_RAISE,
-                    0
-                )
-            } catch (_: Exception) {
-            }
-        }
-    }
+    // صدای صفر انتخاب کاربر است؛ برنامه هرگز خودش صدا را بالا نمی‌برد.
 
     /**
      * ژست سمت راست = ولوم واقعی Media گوشی.
@@ -167,6 +139,10 @@ internal object VidoraAudioRouteManager {
             return
         }
 
+        if (!volume.isFinite()) {
+            return
+        }
+
         val safeVolume =
             volume.coerceIn(0f, 1f)
 
@@ -177,7 +153,7 @@ internal object VidoraAudioRouteManager {
 
         if (maxVolume > 0) {
             val targetIndex =
-                (safeVolume * maxVolume)
+                kotlin.math.round(safeVolume * maxVolume)
                     .toInt()
                     .coerceIn(
                         0,
@@ -303,14 +279,18 @@ internal object VidoraAudioRouteManager {
         for (device in outputs) {
             when (device.type) {
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO ->
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                // TYPE_BLE_HEADSET / TYPE_BLE_SPEAKER /
+                // TYPE_HEARING_AID raw values (stable platform ints).
+                26, 27, 23 ->
                     hasBluetooth = true
 
                 AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
                 AudioDeviceInfo.TYPE_WIRED_HEADSET ->
                     hasWired = true
 
-                AudioDeviceInfo.TYPE_USB_HEADSET ->
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE ->
                     hasUsb = true
             }
         }

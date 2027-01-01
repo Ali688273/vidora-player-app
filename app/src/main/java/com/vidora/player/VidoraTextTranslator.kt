@@ -307,9 +307,6 @@ object VidoraTextTranslator {
             "پخش ویدئو" to
                 "Play video",
 
-            "پوشه" to
-                "Folder",
-
             "سایر" to
                 "Other",
 
@@ -325,9 +322,6 @@ object VidoraTextTranslator {
             "مدیریت پلی‌لیست در دسترس نیست." to
                 "Playlist management is unavailable.",
 
-            "افزودن به پلی‌لیست" to
-                "Add to playlist",
-
             "پخش" to
                 "Play",
 
@@ -338,6 +332,261 @@ object VidoraTextTranslator {
                 "Automatic • Persian",
 
             "Automatic • English" to
-                "Automatic • English"
+                "Automatic • English",
+
+            "ارتفاع کامل" to
+                "Full height",
+
+            "افقی" to
+                "Landscape",
+
+            "اندازه انتخابی تو اعمال شود" to
+                "Use your chosen size",
+
+            "این پلی‌لیست حذف شود؟" to
+                "Delete this playlist?",
+
+            "با دکمه خانه صدا ادامه پیدا کند" to
+                "Audio keeps playing with Home button",
+
+            "باز نشد" to
+                "Could not open",
+
+            "بازکردن قفل فقط با نگه‌داشتن" to
+                "Unlock only by long-press",
+
+            "بازگردانی همه تنظیمات" to
+                "Reset all settings",
+
+            "برش" to
+                "Crop",
+
+            "بساز" to
+                "Create",
+
+            "بعد از پایان، ویدئوی بعدی شروع شود" to
+                "Next video starts after this one ends",
+
+            "بله" to
+                "Yes",
+
+            "تأخیر کلی زیرنویس" to
+                "Global subtitle delay",
+
+            "تکرار" to
+                "Repeat",
+
+            "جای عمودی زیرنویس" to
+                "Subtitle vertical position",
+
+            "جهت صفحه" to
+                "Screen orientation",
+
+            "خاموش" to
+                "Off",
+
+            "دسترسی پوشه را به برنامه بده" to
+                "Grant the app folder access",
+
+            "رنگ زیرنویس" to
+                "Subtitle color",
+
+            "روشن/تاریک در همه صفحه‌ها اعمال می‌شود" to
+                "Light/dark applies on every screen",
+
+            "زرد" to
+                "Yellow",
+
+            "ساختن و حذف پلی‌لیست" to
+                "Create and delete playlists",
+
+            "ساخته شد" to
+                "Created",
+
+            "سبز" to
+                "Green",
+
+            "سفید" to
+                "White",
+
+            "سفید، زرد، سبز یا فیروزه‌ای" to
+                "White, yellow, green or cyan",
+
+            "صفحه وسط فیلم خاموش نشود" to
+                "Screen stays on during the movie",
+
+            "عرض کامل" to
+                "Full width",
+
+            "عمودی" to
+                "Portrait",
+
+            "فیروزه‌ای" to
+                "Cyan",
+
+            "قفل کودک" to
+                "Child lock",
+
+            "لینک مستقیم ویدئو را پخش کن" to
+                "Play a direct video link",
+
+            "متن روی پس‌زمینه تیره خواناتر شود" to
+                "Text is more readable on a dark background",
+
+            "متن زیرنویس پررنگ شود" to
+                "Subtitle text becomes bold",
+
+            "مجوزها و اطلاعات برنامه" to
+                "App permissions and info",
+
+            "نام تکراری یا خالی است" to
+                "Name is empty or already used",
+
+            "نام پلی‌لیست" to
+                "Playlist name",
+
+            "همه" to
+                "All",
+
+            "همه تنظیمات ویدورا به حالت اول برگردد؟" to
+                "Reset all Vidora settings to defaults?",
+
+            "همه گزینه‌ها به حالت اول برگردند" to
+                "All options return to defaults",
+
+            "همه گزینه‌ها واقعی و ذخیره می‌شوند" to
+                "Every option is real and saved",
+
+            "همین ویدئو" to
+                "This video",
+
+            "ویدئو" to
+                "Video",
+
+            "ویدئو از همان دقیقه ادامه پیدا کند" to
+                "Video resumes from where you left off",
+
+            "ویدئوهای خصوصی با رمز" to
+                "Private videos with a password",
+
+            "ویدئوی بعدی شانسی انتخاب شود" to
+                "Next video is chosen randomly",
+
+            "پخش تصادفی" to
+                "Shuffle",
+
+            "پخش پس‌زمینه صدا" to
+                "Background audio playback",
+
+            "پوشه انتخاب شده است" to
+                "Folder is selected",
+
+            "پوشه رسانه ذخیره شد" to
+                "Media folder saved",
+
+            "پوشه‌ها و فایل‌های مخفی در فهرست دیده شوند" to
+                "Hidden folders and files appear in the list",
+
+            "کشش" to
+                "Stretch",
+
+            "کشیدن برای صدا، نور و جلو/عقب" to
+                "Swipe for volume, brightness and seek",
+
+            "گام جلو/عقب با دو لمس" to
+                "Double-tap seek step",
+
+            "۱۰ ثانیه" to
+                "10 seconds",
+
+            "۱۵ ثانیه" to
+                "15 seconds",
+
+            "۳۰ ثانیه" to
+                "30 seconds",
+
+            "۵ ثانیه" to
+                "5 seconds",
+
+            "▶ پخش" to
+                "▶ Playback",
+
+            "⚙ تنظیمات ویدورا" to
+                "⚙ Vidora Settings",
+
+            "⚙️ تنظیمات برنامه در سیستم" to
+                "⚙️ App settings in system",
+
+            "➕ پلی‌لیست جدید" to
+                "➕ New playlist",
+
+            "🌐 زبان برنامه" to
+                "🌐 App language",
+
+            "🎨 رنگ زیرنویس" to
+                "🎨 Subtitle color",
+
+            "🎨 ظاهر و زبان" to
+                "🎨 Appearance & language",
+
+            "💬 زیرنویس" to
+                "💬 Subtitle",
+
+            "🔄 بازگردانی همه تنظیمات" to
+                "🔄 Reset all settings",
+
+            "🧰 امکانات" to
+                "🧰 Features",
+
+            "این نام قبلاً استفاده شده است." to
+                "This name is already used.",
+
+            "این پلی‌لیست خالی است." to
+                "This playlist is empty.",
+
+            "تغییر نام پلی‌لیست" to
+                "Rename playlist",
+
+            "حذف از پلی‌لیست" to
+                "Remove from playlist",
+
+            "حذف پلی‌لیست" to
+                "Delete playlist",
+
+            "نام پلی‌لیست را وارد کنید." to
+                "Enter a playlist name.",
+
+            "نمایش ویدئوها" to
+                "Show videos",
+
+            "پخش ویدئوها" to
+                "Play videos",
+
+            "بنر ۳۰ دقیقه حذف شد 🎁" to
+                "Banner removed for 30 minutes 🎁",
+
+            "جستجوی ویدئو" to
+                "Search videos",
+
+            "در حال بارگذاری ویدئوها..." to
+                "Loading videos...",
+
+            "هنوز ویدئوی علاقه‌مندی نداری." to
+                "No favorite videos yet.",
+
+            "هنوز ویدئویی برای ادامه تماشا نیست." to
+                "Nothing to continue watching yet.",
+
+            "۱ ویدئو" to
+                "1 video",
+
+            "⭐ علاقه‌مندی‌ها" to
+                "⭐ Favorites",
+
+            "🎞 همه ویدئوها" to
+                "🎞 All videos",
+
+            "🕘 ادامه تماشا" to
+                "🕘 Continue watching"
         )
 }

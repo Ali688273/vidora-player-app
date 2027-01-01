@@ -252,11 +252,16 @@ internal fun PlayerActivity.showAudioSyncDialog() {
             )
         ) { _, _ ->
 
-            val value =
+            val parsed =
                 input.text
                     .toString()
+                    .trim()
                     .toLongOrNull()
-                    ?: 0L
+            if (parsed == null) {
+                showTemporaryMessage(p("عدد نامعتبر است.", "Invalid number."))
+                return@setPositiveButton
+            }
+            val value = parsed.coerceIn(-10_000L, 10_000L)
 
             AudioSyncManager.setOffset(
                 this,
@@ -344,11 +349,16 @@ internal fun PlayerActivity.showSubtitleSyncDialog() {
             )
         ) { _, _ ->
 
-            val value =
+            val parsed =
                 input.text
                     .toString()
+                    .trim()
                     .toLongOrNull()
-                    ?: 0L
+            if (parsed == null) {
+                showTemporaryMessage(p("عدد نامعتبر است.", "Invalid number."))
+                return@setPositiveButton
+            }
+            val value = parsed.coerceIn(-60_000L, 60_000L)
 
             SubtitleSyncManager.setOffset(
                 this,
@@ -356,6 +366,11 @@ internal fun PlayerActivity.showSubtitleSyncDialog() {
                 value
             )
 
+            // اگر زیرنویس خارجی فعال است، همان لحظه با حفظ موقعیت اعمال شود.
+            val savedSubtitle = SubtitleFileManager.getSubtitleUri(this, uri)
+            if (savedSubtitle != null) {
+                loadVideoWithSubtitle(savedSubtitle)
+            }
             showTemporaryMessage(
                 p(
                     "تنظیم زیرنویس ذخیره شد.",
@@ -603,18 +618,25 @@ internal fun PlayerActivity.showAudioTrackDialog() {
         return
     }
 
-    TrackSelectionDialogBuilder(
-        this,
-        p(
-            "ترک صوتی",
-            "Audio track"
-        ),
-        currentPlayer,
-        C.TRACK_TYPE_AUDIO
-    )
-        .setAllowAdaptiveSelections(false)
-        .build()
-        .show()
+    try {
+        TrackSelectionDialogBuilder(
+            this,
+            p(
+                "ترک صوتی",
+                "Audio track"
+            ),
+            currentPlayer,
+            C.TRACK_TYPE_AUDIO
+        )
+            .setAllowAdaptiveSelections(false)
+            .setShowDisableOption(false)
+            .build()
+            .show()
+    } catch (_: Exception) {
+        showTemporaryMessage(
+            p("انتخاب ترک صوتی در دسترس نیست.", "Audio track selection unavailable.")
+        )
+    }
 }
 
 internal fun PlayerActivity.showSleepTimerDialog() {
@@ -700,7 +722,8 @@ internal fun PlayerActivity.showSleepTimerDialog() {
 
             if (
                 minutes == null ||
-                minutes <= 0L
+                minutes <= 0L ||
+                minutes > 24L * 60L
             ) {
 
                 input.error =
