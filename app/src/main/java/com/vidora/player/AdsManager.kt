@@ -74,8 +74,9 @@ object AdsManager {
             Adivery.addGlobalListener(adiveryListener)
             Adivery.prepareInterstitialAd(app, BuildConfig.ADIVERY_INTERSTITIAL)
             Adivery.prepareRewardedAd(app, BuildConfig.ADIVERY_REWARDED)
-            if (BuildConfig.ADIVERY_APP_OPEN.isNotBlank())
-                Adivery.prepareAppOpenAd(app, BuildConfig.ADIVERY_APP_OPEN)
+            // prepareAppOpenAd needs an Activity, not the Application.
+            if (BuildConfig.ADIVERY_APP_OPEN.isNotBlank() && context is Activity)
+                Adivery.prepareAppOpenAd(context, BuildConfig.ADIVERY_APP_OPEN)
         }.onFailure { Log.e(TAG, "Adivery init", it) }
         runCatching {
             TapsellPlus.initialize(app, BuildConfig.TAPSELL_KEY,
@@ -98,6 +99,10 @@ object AdsManager {
                 startedActivities++
                 if (activity is PlayerActivity) { prepareInterstitial(activity); registerPlayerOpen(activity) }
                 if (wasBackground && activity is MainActivity) maybeShowAppOpen(activity)
+                // Preload app-open on first launch (initialize may only have the Application).
+                if (!wasBackground && activity is MainActivity &&
+                    BuildConfig.ADIVERY_APP_OPEN.isNotBlank())
+                    runCatching { Adivery.prepareAppOpenAd(activity, BuildConfig.ADIVERY_APP_OPEN) }
             }
             override fun onActivityStopped(activity: Activity) {
                 startedActivities = maxOf(0, startedActivities - 1)
